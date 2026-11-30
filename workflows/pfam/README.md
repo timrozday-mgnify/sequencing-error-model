@@ -145,10 +145,13 @@ mixture's op mix, checked against the genomes) and VERDICT_P2B, and runs no stan
 3. The run, in its own directory beside `p2`:
 
    ```bash
-   mkdir -p $RUNS/p2b && cd $RUNS/p2b && sbatch $REPO/workflows/pfam/run.sh --runs $REPO/workflows/pfam/runs_p2b.csv --p2b
+   mkdir -p $RUNS/p2b && cd $RUNS/p2b && sbatch $REPO/workflows/pfam/run.sh -c $REPO/workflows/pfam/resources.config \
+       --runs $REPO/workflows/pfam/runs_p2b.csv --p2b
    ```
 
-   About a third of P2's search per library (no doses). CELLS and REDESIGN ask for 48 GB.
+   About a third of P2's search per library (no doses). CELLS and REDESIGN ask for 48 GB. `resources.config` is the knobs: a
+   second `-c` over `nextflow.config`'s labels, where SEARCH's memory and wall time are already raised above the defaults that
+   exit 140 (a Slurm limit kill) on these libraries. Edit it rather than `nextflow.config`; it says how to tell which limit hit.
 
 4. Bring back `results/verdict_p2b.*`, `results/p2b/`, `results/verdict.*` (P2's own verdict on these libraries, reported beside), `results/score/`,
    `results/locus/` and `results/fits/`; not `keep/`.
