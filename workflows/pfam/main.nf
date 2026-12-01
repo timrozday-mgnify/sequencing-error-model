@@ -73,8 +73,13 @@ process SEARCH {
     script:
     """
     export RAYON_NUM_THREADS=$task.cpus FILTER_MIN_GAPPED=${params.gapped}
+    # Which stage the wall clock went on, in .command.err: the two are costed separately and tuned separately.
+    t=\$SECONDS
     ${params.filter_bin} join $prep $index ${params.bar} ${params.gate} 400000 $orfs candidates.tsv
+    echo "filter join: \$((SECONDS - t))s, \$(wc -l < candidates.tsv) candidates on \$(grep -c '^>' $orfs) ORFs" >&2
+    t=\$SECONDS
     ${params.pyhmmer_python} $pairs_py $hmm $prep/models.tsv $orfs candidates.tsv ${params.gapped} $task.cpus pairs.tsv
+    echo "pairs.py: \$((SECONDS - t))s on $task.cpus cpus" >&2
     rm candidates.tsv
     """
 }
