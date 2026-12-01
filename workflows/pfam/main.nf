@@ -57,11 +57,12 @@ process ORFS {
 
 // kfpfam's Mode A, HMMER at E <= 1000: hits far below any anchor, which the exposure needs. Never a GA-cut table.
 // The candidates are several times the ORFs' size, so they stay inside the task.
+// One shard of a library's ORFs (params.shard_orfs), or all of them: each shard is its own `filter join`, against the
+// FASTA it was given, so pairs.py's order holds within it. MERGE puts the shards back. Nothing downstream reads a
+// column that depends on which ORFs a model was searched with (sources/pfam.py read_hits: orf, acc, from, cigar).
 process SEARCH {
-    tag "$run $dose"
+    tag { "$run $dose ${orfs.baseName}" }
     label 'search'
-    // Kept on HPC for later analyses (plan sections 12-13), not brought back. ponytail: uncompressed; gzip if space binds
-    publishDir { "${params.outdir}/keep/$run/$dose" }, mode: 'copy'
     input:
     tuple val(run), val(dose), path(orfs)
     path prep
@@ -69,7 +70,7 @@ process SEARCH {
     path hmm
     path pairs_py
     output:
-    tuple val(run), val(dose), path('pairs.tsv')
+    tuple val(run), val(dose), path("pairs.${orfs.baseName}.tsv")
     script:
     """
     export RAYON_NUM_THREADS=$task.cpus FILTER_MIN_GAPPED=${params.gapped}
@@ -78,9 +79,30 @@ process SEARCH {
     ${params.filter_bin} join $prep $index ${params.bar} ${params.gate} 400000 $orfs candidates.tsv
     echo "filter join: \$((SECONDS - t))s, \$(wc -l < candidates.tsv) candidates on \$(grep -c '^>' $orfs) ORFs" >&2
     t=\$SECONDS
-    ${params.pyhmmer_python} $pairs_py $hmm $prep/models.tsv $orfs candidates.tsv ${params.gapped} $task.cpus pairs.tsv
+    ${params.pyhmmer_python} $pairs_py $hmm $prep/models.tsv $orfs candidates.tsv ${params.gapped} $task.cpus pairs.${orfs.baseName}.tsv
     echo "pairs.py: \$((SECONDS - t))s on $task.cpus cpus" >&2
     rm candidates.tsv
+    """
+}
+
+// The shards' hits as one table, header once. Lexicographic by shard name: an arbitrary row order, but the same one
+// every run, and no consumer reads the file in order.
+process MERGE {
+    tag "$run $dose"
+    label 'small'
+    // Kept on HPC for later analyses (plan sections 12-13), not brought back. ponytail: uncompressed; gzip if space binds
+    publishDir { "${params.outdir}/keep/$run/$dose" }, mode: 'copy'
+    input:
+    tuple val(run), val(dose), path(parts)
+    output:
+    tuple val(run), val(dose), path('pairs.tsv')
+    script:
+    """
+    set -o pipefail
+    ls pairs.*.tsv | sort > shards
+    head -1 \$(head -1 shards) > pairs.tsv
+    while read -r f; do tail -n +2 "\$f" >> pairs.tsv; done < shards
+    echo "\$(wc -l < shards) shards, \$(( \$(wc -l < pairs.tsv) - 1 )) pairs" >&2
     """
 }
 
@@ -235,7 +257,12 @@ workflow {
         ? FIRE(rows.map { r -> [r.run, r.r1, r.r2] })
         : rows.map { r -> [r.run, fastq(r.r1), fastq(r.r2)] }
     def reads = READS(rows.map { r -> [r.run, r.every_n] }.join(fastqs).combine(channel.fromList(['0'] + doses)))
-    def pairs = SEARCH(ORFS(reads), prep, index, hmm, pairs_py)
+    def orfs = ORFS(reads)
+    // Shards run on their own nodes, so a library's wall time is its shard's, not the whole library's. ORFs per shard,
+    // not a shard count: that holds each task's cost steady across libraries. Unset searches each library in one task.
+    // The head job does the splitting, so it reads each orfs.faa once; it keeps one sequence per line, which pairs.py needs.
+    def shards = params.shard_orfs ? orfs.splitFasta(elem: 2, by: params.shard_orfs as int, file: true) : orfs
+    def pairs = MERGE(SEARCH(shards, prep, index, hmm, pairs_py).groupTuple(by: [0, 1]))
     def ready = reads.join(pairs, by: [0, 1])
     def specs = FIT(ready.combine(channel.fromList(fits)).filter { it[1] == it[5] }
         .map { run, dose, r1, r2, p, _d, name, anchors -> [run, dose, r1, r2, p, name, anchors] }, prep).spec
