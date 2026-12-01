@@ -262,7 +262,14 @@ workflow {
     // not a shard count: that holds each task's cost steady across libraries. Unset searches each library in one task.
     // The head job does the splitting, so it reads each orfs.faa once; it keeps one sequence per line, which pairs.py needs.
     def shards = params.shard_orfs ? orfs.splitFasta(elem: 2, by: params.shard_orfs as int, file: true) : orfs
-    def pairs = MERGE(SEARCH(shards, prep, index, hmm, pairs_py).groupTuple(by: [0, 1]))
+    // Each library's shard count, known once ORFS has run: with it as a groupKey, a library's hits merge as soon as its own
+    // shards are in. A plain groupTuple would hold every library's fits and scoring behind the slowest library's search.
+    def counts = shards.groupTuple(by: [0, 1]).map { run, dose, fs -> [run, dose, fs.size()] }
+    def hits = SEARCH(shards, prep, index, hmm, pairs_py).combine(counts, by: [0, 1])
+        .map { run, dose, part, n -> [groupKey([run, dose], n), part] }
+        .groupTuple()
+        .map { key, parts -> [key[0], key[1], parts] }
+    def pairs = MERGE(hits)
     def ready = reads.join(pairs, by: [0, 1])
     def specs = FIT(ready.combine(channel.fromList(fits)).filter { it[1] == it[5] }
         .map { run, dose, r1, r2, p, _d, name, anchors -> [run, dose, r1, r2, p, name, anchors] }, prep).spec
