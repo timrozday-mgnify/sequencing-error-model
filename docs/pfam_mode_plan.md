@@ -403,6 +403,17 @@ or more other reads of its locus, 12 bases each side), each op scaled by its com
 The truth is P2's (`pfam_truth score`: minimap2 to the genomes, MAPQ >= 20, variant sites at >= 20 % masked). The std genomes cover D6300, D6305/D6306
 (same ten strains); D6331's 21. SRR16925273 (D6300, NextSeq 500, 4.9 M pairs, PRJNA777429) was dropped to keep seven, so that P2's bar stays as agreed.
 
+**ERR16012166 is dark-cycle artefact, measured 2026-12-01, before it returned any result.** 56.6 % of its 2.03 M kept R1 reads carry a run of 20 or more
+G; SRR33795049's are 0.0 %. Two-colour chemistry reads a dead cluster as G, and such a read translates to glycine in the three forward frames and to
+proline in the three reverse ones: its ORFs are 14.2 % P and 14.1 % G in near-equal counts, against about 4.7 % and 7 % in protein. GC-rich junk has no
+stop codon, so every frame yields a full-length ORF (mean 41.6 aa of a 150 bp read) and those low-complexity peptides match Pfam's P- and G-rich repeat
+families in vast numbers at Mode A's `E <= 1000`. The library's SEARCH therefore made no progress at all: one block of 400,000 ORFs in five hours on two
+different nodes, against one every 2.9 seconds for the other six, while 32 threads stayed pegged. It is the smallest library of the seven by ORF count,
+so this is its sequence, not its size.
+
+Filtering the artefact out cannot rescue it: that removes 56.6 % of its reads and leaves a half-depth library whose exposure is not comparable with the
+others'. The exclusion is on sequence, not on quality scores (section 5), and not on any result of the design, since it produced none.
+
 **Rule** (`pfam_redesign_proto.py verdict`; agreed 2026-11-27, not to be changed after seeing P2b's results). A library passes if, for the design:
 - P2's checks pass (`pfam_truth.checks`, `passed`): the ten-op total within 15 %, the floor's 95 % bound <= 2 × 10⁻⁴, no op, Q group, mate or position
   quarter `outside` 25 % + 2 sd, each check counted only where its sd is at most half its tolerance; and
