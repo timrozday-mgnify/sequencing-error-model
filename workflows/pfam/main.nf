@@ -228,10 +228,13 @@ process REDESIGN {
     tuple val(run), path(score), path(table), path(locus)
     path scripts
     output:
-    path "${run}.json"
+    path "${run}.redesign.json"
     script:
+    // .redesign: SCORE's output is <run>.json too, and an output of that name would be written through the staged
+    // link onto SCORE's own copy, which has no `cells` for the next run to read (as READS guards against above).
+    // `verdict` names a library by everything before the first dot, so the suffix costs nothing there.
     """
-    python pfam_redesign_proto.py $score $table --locus $locus --output ${run}.json
+    python pfam_redesign_proto.py $score $table --locus $locus --output ${run}.redesign.json
     """
 }
 

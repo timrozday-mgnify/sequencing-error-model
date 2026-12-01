@@ -173,7 +173,8 @@ mixture's op mix, checked against the genomes) and VERDICT_P2B, and runs no stan
    everything downstream reads. Wall time is then one shard's, not one library's, at a few minutes of merging. N is ORFs per
    shard rather than a shard count, so a task costs the same whatever the library's size; the shard count is what grows.
 
-4. Bring back `results/verdict_p2b.*`, `results/p2b/`, `results/verdict.*` (P2's own verdict on these libraries, reported beside), `results/score/`,
+4. Bring back `results/verdict_p2b.*`, `results/p2b/` (`<run>.redesign.json`, named apart from `score/<run>.json`: an output
+   of the same name is written through its staged link, onto the file it read), `results/verdict.*` (P2's own verdict on these libraries, reported beside), `results/score/`,
    `results/locus/`, `results/fits/` and `results/screen/` (the per-library stop-information numbers, kept with the verdict); not `keep/`.
 
    ```bash
