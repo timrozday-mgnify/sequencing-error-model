@@ -350,3 +350,31 @@ def test_op_rates_compare_a_pfam_table_with_exact_tuples(
     assert set(a) == set(b) - set(pfam.UNIDENTIFIED_BY_STOPS)
     pooled = [sum(r[op]["rate"] for op in a) for r in (a, b)]
     assert pooled[0] == pytest.approx(pooled[1], rel=0.35)
+
+
+def test_screen_separates_artefact_reads_from_random_sequence() -> None:
+    """`stopless` is what the P2b gate reads: ~0 for sequence, 1 for a homopolymer read, both tails of GC."""
+    rng = np.random.default_rng(0)
+
+    def pairs(one: list[str], two: list[str]) -> list[tuple[str, list[int], str, list[int]]]:
+        return [(a, [30] * len(a), b, [30] * len(b)) for a, b in zip(one, two, strict=True)]
+
+    def random(n: int) -> list[str]:
+        return ["".join(rng.choice(list("ACGT"), 150)) for _ in range(n)]
+
+    clean = pfam.screen(pairs(random(400), random(400)))
+    assert clean["stopless"] == 0.0
+    # the expectation comes from the reads' own composition, so random sequence sits at a ratio of one
+    assert clean["ratio"] == pytest.approx(1.0, abs=0.1)
+
+    for a, b in (("G", "C"), ("A", "T")):  # a dead two-colour cluster reads as G; poly-A has no TAA either
+        junk = pfam.screen(pairs([a * 150] * 50, [b * 150] * 50))
+        assert junk["stopless"] == 1.0
+        assert junk["stops_per_position"] == 0.0
+
+    mixed = pfam.screen(pairs(["G" * 150] * 57 + random(43), ["C" * 150] * 57 + random(43)))
+    assert mixed["stopless"] == pytest.approx(0.57, abs=0.01)
+    assert mixed["ratio"] is not None and mixed["ratio"] > 1.5  # a mixture is not its pooled composition
+
+    with pytest.raises(ValueError, match="no reads"):
+        pfam.screen([])

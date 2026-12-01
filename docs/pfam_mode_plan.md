@@ -418,6 +418,24 @@ so this is its sequence, not its size.
 Filtering the artefact out cannot rescue it: that removes 56.6 % of its reads and leaves a half-depth library whose exposure is not comparable with the
 others'. The exclusion is on sequence, not on quality scores (section 5), and not on any result of the design, since it produced none.
 
+**The screen, pre-registered 2026-12-01, before P3 and before any further P2b result.** `pfam screen` counts, on the strided reads a run
+analyses, the fraction of reads with no stop codon in any of their six frames (`stopless`), and reports the stops per position against what the
+reads' own base composition predicts (`ratio`) and the GC. `SCREEN` runs it per library on the undosed reads, publishes `screen/<run>.0.screen.json`
+beside the verdict, and **stops the run** when `stopless` exceeds `--max_stopless`, which is **1 %**.
+
+- Why `stopless`: a stop codon at any offset of either strand falls in exactly one of the six frames, so a read with none contains none of TAA, TAG,
+  TGA, TTA, CTA, TCA -- one substring test. Random sequence at 150 bp gives one such read in about a million, so the measure has four orders of
+  magnitude of headroom below the threshold and another one and a half above it to the 56.6 % measured here. A homopolymer read is stopless whichever
+  base it is: TAA needs a T, so poly-A qualifies as surely as poly-G.
+- Why it stops the run rather than dropping the library: the rule counts libraries, five of seven to go and three to no-go, so a library quietly
+  excluded would move the bar. A human excludes it, names the spare, and records it here, as was done for ERR16012166.
+- Why not quality: section 5 forbids deriving error from Q, and a Q filter would miss this anyway -- two-colour chemistry reads a dead cluster as a
+  confident G. The screen looks only at sequence. Trimming the Q range would also remove the data that calibrates the model's low-Q end.
+- `ratio` and `gc` are reported, not gated: the expectation uses each library's own composition, so random sequence sits at 1 whatever its GC and a
+  departure means the library is a mixture rather than one thing. Real libraries are mostly coding, where selection suppresses in-frame stops, so
+  their baseline is below 1 by an amount no run has yet measured. Fix a threshold on it only once the seven have been measured.
+- The trial of P2's step 2 now runs every library at 20,000 pairs, not one, which is what would have caught ERR16012166 in an hour.
+
 The criterion catches that one library and nothing else. Of the kept R1 reads, the fraction carrying a run of 20 or more G is 56.6 % for ERR16012166 and
 0.0 % for every other library of the seven: SRR32316197, SRR33710516, SRR15702472, SRR23926931, SRR33795049 and SRR11558947. SRR15702472 is a NextSeq 500
 and SRR33710516 and SRR32316197 are NovaSeqs, so it is not two-colour chemistry that is being excluded, it is this run. Before a library joins the set,

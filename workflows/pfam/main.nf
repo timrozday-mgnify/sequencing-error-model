@@ -42,6 +42,22 @@ process READS {
     """
 }
 
+// The stop information the reads carry, before anything expensive runs (plan section 7). A library of dark-cycle
+// artefact searches for days and biases the rate down, and neither shows up as an error, so the run stops instead.
+process SCREEN {
+    tag "$run $dose"
+    label 'small'
+    publishDir { "${params.outdir}/screen" }, mode: 'copy'
+    input:
+    tuple val(run), val(dose), path(r1), path(r2)
+    output:
+    tuple val(run), val(dose), path("${run}.${dose}.screen.json")
+    script:
+    """
+    python -m sequencing_error_model.sources.pfam screen $r1 $r2 --output ${run}.${dose}.screen.json
+    """
+}
+
 process ORFS {
     tag "$run $dose"
     label 'small'
@@ -257,7 +273,25 @@ workflow {
         ? FIRE(rows.map { r -> [r.run, r.r1, r.r2] })
         : rows.map { r -> [r.run, fastq(r.r1), fastq(r.r2)] }
     def reads = READS(rows.map { r -> [r.run, r.every_n] }.join(fastqs).combine(channel.fromList(['0'] + doses)))
-    def orfs = ORFS(reads)
+    // Gate on the undosed reads: a dose adds substitutions, which only ever makes a stopless read less stopless.
+    // The threshold is the plan's, agreed before P2b's data; the run stops rather than quietly judging fewer
+    // libraries, because the rule counts libraries and dropping one silently would move its bar.
+    def passed = SCREEN(reads.filter { it[1] == '0' }).map { run, _dose, js ->
+        def got = new groovy.json.JsonSlurper().parse(js) as Map
+        def part = got.stopless as double
+        if (part > (params.max_stopless as double)) {
+            throw new IllegalStateException(
+                "$run: ${(part * 100).round(1)} % of its reads carry no stop codon in any of their six frames " +
+                "(gc ${(got.gc as double).round(3)}, ratio ${got.ratio}), over --max_stopless ${params.max_stopless}. " +
+                "That is instrument artefact, not sequence: such reads still yield a full-length ORF in every frame, " +
+                "so they add exposure the stop anchor can never place a stop in, and bias the rate down. Leave the " +
+                "library out of the runs CSV and record it in docs/pfam_mode_plan.md section 7, as ERR16012166 was. " +
+                "Do not lower this threshold after seeing a result.")
+        }
+        [run, part]
+    }
+    // combine, not join: it matches on the key without consuming, so every dose of a passing library goes through
+    def orfs = ORFS(reads.combine(passed, by: 0).map { run, dose, r1, r2, _part -> [run, dose, r1, r2] })
     // Shards run on their own nodes, so a library's wall time is its shard's, not the whole library's. ORFs per shard,
     // not a shard count: that holds each task's cost steady across libraries. Unset searches each library in one task.
     // The head job does the splitting, so it reads each orfs.faa once; it keeps one sequence per line, which pairs.py needs.
