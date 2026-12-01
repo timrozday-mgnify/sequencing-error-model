@@ -395,13 +395,17 @@ or more other reads of its locus, 12 bases each side), each op scaled by its com
 | SRR32316197 | D6305 | NovaSeq 6000 | 151 | every 4th of 18.0 M | PRJNA1222139 |
 | SRR33710516 | D6300 | NovaSeq 6000 | 134 | every 6th of 28.3 M | PRJNA1268178 |
 | SRR15702472 | D6300 | NextSeq 500 | 142 | every 5th of 21.2 M | PRJNA759733 |
-| ERR16012166 | D6300 | NextSeq 2000 | 150 | every 2nd of 8.1 M | PRJEB105240 |
+| SRR16925273 | D6300 | NextSeq 500 | 140 mean | all 4.90 M | PRJNA777429; **the spare, swapped in 2026-12-01** for ERR16012166 (below) |
 | SRR33795049 | D6305/D6306 | MiSeq | 301 | every 4th of 15.2 M | PRJNA1271121 |
 | SRR23926931 | D6331 | NovaSeq 6000 | 150 | every 6th of 28.0 M | PRJNA804004, **P2's study** (SRR23926920): not independent, the only D6331 without a human background |
 | SRR11558947 | *E. coli* K-12 MG1655 (isolate) | HiSeq 2000 | 150 | every 2nd of 7.5 M | PRJNA615952; truth U00096.3 |
 
 The truth is P2's (`pfam_truth score`: minimap2 to the genomes, MAPQ >= 20, variant sites at >= 20 % masked). The std genomes cover D6300, D6305/D6306
-(same ten strains); D6331's 21. SRR16925273 (D6300, NextSeq 500, 4.9 M pairs, PRJNA777429) was dropped to keep seven, so that P2's bar stays as agreed.
+(same ten strains); D6331's 21. SRR16925273 (D6300, NextSeq 500, 4.9 M pairs, PRJNA777429) was held out of the seven on 2026-11-27 so that P2's bar
+stays as agreed, and is the spare that replaced ERR16012166 on 2026-12-01. The rule and the count of seven are unchanged: the replacement was named
+before any P2b data existed, and the library it replaced returned no result to choose on. ENA gives SRR16925273 4,895,959 pairs and 1,368,451,825 bases,
+so 140 bases a read on average and no stride (`every_n` 1), which keeps it in family with the 3.8-4.7 M pairs of the others. Screen it for the artefact
+below before the run: it is a NextSeq 500, the same two-colour chemistry, though the set's other NextSeq 500 is clean.
 
 **ERR16012166 is dark-cycle artefact, measured 2026-12-01, before it returned any result.** 56.6 % of its 2.03 M kept R1 reads carry a run of 20 or more
 G; SRR33795049's are 0.0 %. Two-colour chemistry reads a dead cluster as G, and such a read translates to glycine in the three forward frames and to
@@ -413,6 +417,15 @@ so this is its sequence, not its size.
 
 Filtering the artefact out cannot rescue it: that removes 56.6 % of its reads and leaves a half-depth library whose exposure is not comparable with the
 others'. The exclusion is on sequence, not on quality scores (section 5), and not on any result of the design, since it produced none.
+
+The criterion catches that one library and nothing else. Of the kept R1 reads, the fraction carrying a run of 20 or more G is 56.6 % for ERR16012166 and
+0.0 % for every other library of the seven: SRR32316197, SRR33710516, SRR15702472, SRR23926931, SRR33795049 and SRR11558947. SRR15702472 is a NextSeq 500
+and SRR33710516 and SRR32316197 are NovaSeqs, so it is not two-colour chemistry that is being excluded, it is this run. Before a library joins the set,
+screen it:
+
+```bash
+zcat <r1>.fastq.gz | awk 'NR%4==2' | awk '{n++} /GGGGGGGGGGGGGGGGGGGG/ {g++} END {printf "%.1f%% of %d\n", 100*g/n, n}'
+```
 
 **Rule** (`pfam_redesign_proto.py verdict`; agreed 2026-11-27, not to be changed after seeing P2b's results). A library passes if, for the design:
 - P2's checks pass (`pfam_truth.checks`, `passed`): the ten-op total within 15 %, the floor's 95 % bound <= 2 × 10⁻⁴, no op, Q group, mate or position
