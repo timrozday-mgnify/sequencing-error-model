@@ -424,16 +424,36 @@ reads' own base composition predicts (`ratio`) and the GC. `SCREEN` runs it per 
 beside the verdict, and **stops the run** when `stopless` exceeds `--max_stopless`, which is **1 %**.
 
 - Why `stopless`: a stop codon at any offset of either strand falls in exactly one of the six frames, so a read with none contains none of TAA, TAG,
-  TGA, TTA, CTA, TCA -- one substring test. Random sequence at 150 bp gives one such read in about a million, so the measure has four orders of
-  magnitude of headroom below the threshold and another one and a half above it to the 56.6 % measured here. A homopolymer read is stopless whichever
-  base it is: TAA needs a T, so poly-A qualifies as surely as poly-G.
+  TGA, TTA, CTA, TCA -- one substring test. A homopolymer read is stopless whichever base it is: TAA needs a T, so poly-A qualifies as surely as
+  poly-G.
+- **Measured on P2b's six good libraries, 2026-12-01**, which is what the threshold should be read against rather than the 10⁻⁶ of random sequence:
+
+  | library | instrument | `stopless` | `ratio` | gc |
+  |---|---|---|---|---|
+  | SRR33710516 | NovaSeq 6000 | 0.33 % | 0.852 | 0.498 |
+  | SRR32316197 | NovaSeq 6000 | 0.21 % | 0.871 | 0.463 |
+  | SRR15702472 | NextSeq 500 | 0.18 % | 0.877 | 0.461 |
+  | SRR23926931 | NovaSeq 6000 | 0.10 % | 0.818 | 0.478 |
+  | SRR11558947 | HiSeq 2000 | 0.020 % | 0.847 | 0.512 |
+  | SRR33795049 | MiSeq | 0.014 % | 0.866 | 0.456 |
+
+  Real libraries are 100 to 3,000 times the random-sequence expectation, so 1 % sits a factor of 3 above the worst of them and 57 below
+  ERR16012166's 56.6 %: it catches a library that cannot be analysed, not one that is merely imperfect. The threshold stands, since it still
+  separates them; the earlier claim of four orders of magnitude of headroom below it was wrong, and these six are QC baselines, not a result of the
+  design, so recording them does not touch the rule.
+- The stopless fraction tracks the chemistry: the three two-colour instruments give 0.10-0.33 %, the MiSeq and HiSeq 0.014-0.020 %, a factor of 10 to
+  20. A low background of the same dark-cycle artefact is in every two-colour library, and only in ERR16012166 does it take the library over.
+- Open, not acted on: a surviving fraction of a few tenths of a percent still adds exposure with no stops, biasing the rate down by however much of
+  it clears T1. Whether low-complexity ORFs reach 35 bits at all is measurable from the fits, and until it is, dropping stopless reads from exposure
+  is an unmeasured change rather than a fix.
 - Why it stops the run rather than dropping the library: the rule counts libraries, five of seven to go and three to no-go, so a library quietly
   excluded would move the bar. A human excludes it, names the spare, and records it here, as was done for ERR16012166.
 - Why not quality: section 5 forbids deriving error from Q, and a Q filter would miss this anyway -- two-colour chemistry reads a dead cluster as a
   confident G. The screen looks only at sequence. Trimming the Q range would also remove the data that calibrates the model's low-Q end.
 - `ratio` and `gc` are reported, not gated: the expectation uses each library's own composition, so random sequence sits at 1 whatever its GC and a
-  departure means the library is a mixture rather than one thing. Real libraries are mostly coding, where selection suppresses in-frame stops, so
-  their baseline is below 1 by an amount no run has yet measured. Fix a threshold on it only once the seven have been measured.
+  departure means the library is a mixture rather than one thing. The six above put the coding baseline at 0.82-0.88, tight enough that a threshold
+  could be set once the seventh is in -- but a mixture of artefact and real reads raises the ratio (0.57 poly-G in random sequence gives 1.95), so
+  anything gated on it must be two-sided, and `stopless` already catches what P2b met.
 - The trial of P2's step 2 now runs every library at 20,000 pairs, not one, which is what would have caught ERR16012166 in an hour.
 
 The criterion catches that one library and nothing else. Of the kept R1 reads, the fraction carrying a run of 20 or more G is 56.6 % for ERR16012166 and
