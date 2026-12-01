@@ -1009,6 +1009,57 @@ def read_pairs(
         yield s1, q1, s2, q2
 
 
+# A stop codon at any offset of either strand lies in exactly one of the six frames, so "no stop in any frame" is
+# simply "none of these six words occurs": the three stops and their reverse complements. Zero-width, so it counts
+# overlaps (TTAA is TTA then TAA, in different frames).
+_STOP_WORDS = frozenset(STOPS | {_revcomp(c) for c in STOPS})
+_STOP_ANY = re.compile("(?=" + "|".join(sorted(_STOP_WORDS)) + ")")
+
+
+def screen(pairs: Iterable[ReadPair]) -> dict[str, float | None]:
+    """How much stop information a library's reads carry, counted on the reads that are analysed (plan section 7).
+
+    `stopless` is the fraction of reads with no stop codon in any of their six frames, and it is what to gate on.
+    Random sequence gives one in about a million at 150 bp, so any measurable fraction is instrument artefact
+    rather than biology: two-colour chemistry reads a dead cluster as G, and a homopolymer read has no stop in any
+    frame (TAA needs a T, so poly-A is as stopless as poly-G). Such a read still yields a full-length ORF in every
+    frame, so it adds exposure the stop anchor can never place a stop in, and biases the rate down.
+
+    `ratio` and `gc` are reported, not gated. The expectation is from the reads' own base composition, so random
+    sequence gives a ratio of 1 whatever its GC, and a departure means the library is not homogeneous -- a mixture
+    of artefact and real reads, or structured repeats. Real libraries are mostly coding, where selection suppresses
+    in-frame stops, so their baseline is below 1 by an amount no run has measured yet.
+    """
+    bases: Counter[str] = Counter()
+    reads = stopless = stops = positions = 0
+    for s1, _, s2, _ in pairs:
+        for seq in (s1, s2):
+            s = seq.upper()
+            if len(s) < 3:  # a single-end library's absent mate is not a stopless read
+                continue
+            n = len(_STOP_ANY.findall(s))
+            reads += 1
+            stopless += not n
+            stops += n
+            positions += max(len(s) - 2, 0)
+            for b in BASES:
+                bases[b] += s.count(b)
+    total = sum(bases.values())
+    if not reads or not positions or not total:
+        raise ValueError("no reads to screen")
+    p = {b: bases[b] / total for b in BASES}
+    expect = sum(p[c[0]] * p[c[1]] * p[c[2]] for c in _STOP_WORDS)
+    observed = stops / positions
+    return {
+        "reads": reads,
+        "stopless": stopless / reads,
+        "stops_per_position": observed,
+        "expected_per_position": expect,
+        "ratio": observed / expect if expect else None,  # null, not NaN: the gate parses this as JSON
+        "gc": (bases["G"] + bases["C"]) / total,
+    }
+
+
 def write_pairs(pairs: Iterable[ReadPair], prefix: Path) -> int:
     """`prefix`_1/2.fastq.gz with each pair named by its number, so an aligner's output maps back to read ids."""
     n = 0
@@ -1037,7 +1088,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     c = sub.add_parser("reads", help="write the strided, dosed pairs, named by number, for an aligner")
     a = sub.add_parser("orfs", help="write the six-frame ORFs to search with kfpfam and HMMER")
     b = sub.add_parser("fit", help="fit a spec from the search's pairs.tsv")
-    for x in (a, b, c):
+    d = sub.add_parser("screen", help="low-information reads: the stop information a library carries (plan section 7)")
+    for x in (a, b, c, d):
         x.add_argument("r1", type=Path, help="mate 1 FASTQ[.gz], raw: not merged and not error-corrected")
         x.add_argument("r2", type=Path, nargs="?", help="mate 2 FASTQ[.gz]; omit for a single-end library")
         x.add_argument("--max-pairs", type=int)
@@ -1056,6 +1108,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     b.add_argument("--t2", type=float, default=6.0)
     b.add_argument("--anchors", choices=("both", "stops", "overlap"), default="both")
     b.add_argument("--quality-every", type=int, default=20, metavar="N", help="head Q from every Nth pair")
+    d.add_argument("--output", type=Path, required=True, metavar="JSON")
     b.add_argument("--iterations", type=int, default=30)
     b.add_argument("--seed", type=int, default=0)
     args = p.parse_args(argv)
@@ -1068,6 +1121,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         if outputs & {args.r1.resolve(), args.r2.resolve()}:
             p.error(f"--output {args.output} would overwrite its own input")
         print(write_pairs(pairs, args.output))
+        return 0
+    if args.command == "screen":
+        got = screen(pairs)
+        args.output.write_text(json.dumps(got, indent=2) + "\n")
+        print(" ".join(f"{k}={v:.6g}" for k, v in got.items()))
         return 0
     if args.command == "orfs":
         with args.output.open("w") as out:

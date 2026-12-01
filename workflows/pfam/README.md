@@ -64,8 +64,12 @@ to fetch the `runs.csv` URLs instead.
    `$RUNS/site.config`. It exits non-zero unless it ends `READY`, so the trial (one library, 20,000 pairs) starts only then:
 
    ```bash
-   mkdir -p $RUNS/p2 && cd $RUNS && p=$(sbatch --parsable $REPO/workflows/pfam/preflight.sh) && cd p2 && sbatch --dependency=afterok:$p $REPO/workflows/pfam/run.sh --only ERR2984773 --max_pairs 20000 --outdir trial
+   mkdir -p $RUNS/p2 && cd $RUNS && p=$(sbatch --parsable $REPO/workflows/pfam/preflight.sh) && cd p2 && sbatch --dependency=afterok:$p $REPO/workflows/pfam/run.sh --max_pairs 20000 --outdir trial
    ```
+
+   Every library, not one: 20,000 pairs each costs minutes and is the cheapest way to find a library the search cannot
+   handle. ERR16012166 of P2b spent five hours on one block of 400,000 ORFs, and a trial of all seven would have said so
+   in an hour (plan section 7).
 
    ```bash
    squeue --me
@@ -78,7 +82,9 @@ to fetch the `runs.csv` URLs instead.
    If it says `NOT READY`, the trial stays pending (`DependencyNeverSatisfied`): `scancel` it, fix every `FIX` line, and submit the
    line above again. If `site.config` already existed and differs, the preflight writes `site.config.new` beside it, with the diff in its log.
 
-3. **Check the trial** (`$RUNS/p2/sem-pfam.<job>.log`; minutes once it starts). `trial/verdict.md` should say no power. In
+3. **Check the trial** (`$RUNS/p2/sem-pfam.<job>.log`; minutes once it starts). Every library's SEARCH should finish, and
+   `trial/screen/<run>.0.screen.json` should give a `stopless` near zero (SCREEN gates on it: over `--max_stopless`, 1 % by
+   default, the run stops rather than judge a library of instrument artefact). `trial/verdict.md` should say no power. In
    `trial/score/ERR2984773.json`: `stats.reads_aligned` close to `stats.reads_exposed`, and `stops.unaligned` small. And:
 
    ```bash
@@ -168,10 +174,10 @@ mixture's op mix, checked against the genomes) and VERDICT_P2B, and runs no stan
    shard rather than a shard count, so a task costs the same whatever the library's size; the shard count is what grows.
 
 4. Bring back `results/verdict_p2b.*`, `results/p2b/`, `results/verdict.*` (P2's own verdict on these libraries, reported beside), `results/score/`,
-   `results/locus/` and `results/fits/`; not `keep/`.
+   `results/locus/`, `results/fits/` and `results/screen/` (the per-library stop-information numbers, kept with the verdict); not `keep/`.
 
    ```bash
-   cd $RUNS/p2b/results && tar czf $RUNS/p2b/results-pfam-p2b.tar.gz verdict* p2b score locus fits
+   cd $RUNS/p2b/results && tar czf $RUNS/p2b/results-pfam-p2b.tar.gz verdict* p2b score locus fits screen
    ```
 
 ## On a laptop
