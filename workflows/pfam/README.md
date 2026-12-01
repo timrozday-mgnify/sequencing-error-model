@@ -154,6 +154,14 @@ mixture's op mix, checked against the genomes) and VERDICT_P2B, and runs no stan
    that exit 140 (a Slurm limit kill) on these libraries. Edit it rather than `nextflow.config`; it says how to tell which limit
    hit. SEARCH prints each of its two stages' wall time, and the candidates between them, to its `.command.err`.
 
+   Measured on the P2b libraries at 32 cpus: 13-38 minutes a library, 7-20 core-hours, 255-841 M candidates on 55-96 M ORFs.
+   That is inside the estimate under "Cost", so a SEARCH killed at a limit is not a figure to raise. `filter join` prints a
+   line per block of 400,000 ORFs to `.command.log`, about one every three seconds, and the blocks of every P2b library have
+   the same shape (13-15 M postings, 490-560 K groups, 750-860 MB). So compare rates, not totals: a task whose block lines
+   have stopped advancing is a stalled node, whatever the library's size, and `sacct -o TotalCPU,Elapsed,NodeList` says so
+   (TotalCPU far below cpus x Elapsed). `scancel` that one task and site.config's retry rule moves it to another node, with
+   every other library's work still cached. Sharding divides the blocks between tasks and cannot mend the rate of one.
+
    If a library still cannot be searched inside one task's wall limit, shard it: `--shard_orfs <N>` cuts each library's ORFs
    into tasks of N, each its own `filter join` and HMMER on its own node, merged back into the one `pairs.tsv` per dose that
    everything downstream reads. Wall time is then one shard's, not one library's, at a few minutes of merging. N is ORFs per
