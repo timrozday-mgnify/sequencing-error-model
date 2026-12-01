@@ -150,8 +150,14 @@ mixture's op mix, checked against the genomes) and VERDICT_P2B, and runs no stan
    ```
 
    About a third of P2's search per library (no doses). CELLS and REDESIGN ask for 48 GB. `resources.config` is the knobs: a
-   second `-c` over `nextflow.config`'s labels, where SEARCH's memory and wall time are already raised above the defaults that
-   exit 140 (a Slurm limit kill) on these libraries. Edit it rather than `nextflow.config`; it says how to tell which limit hit.
+   second `-c` over `nextflow.config`'s labels, where SEARCH's memory, cpus and wall time are already raised above the defaults
+   that exit 140 (a Slurm limit kill) on these libraries. Edit it rather than `nextflow.config`; it says how to tell which limit
+   hit. SEARCH prints each of its two stages' wall time, and the candidates between them, to its `.command.err`.
+
+   If a library still cannot be searched inside one task's wall limit, shard it: `--shard_orfs <N>` cuts each library's ORFs
+   into tasks of N, each its own `filter join` and HMMER on its own node, merged back into the one `pairs.tsv` per dose that
+   everything downstream reads. Wall time is then one shard's, not one library's, at a few minutes of merging. N is ORFs per
+   shard rather than a shard count, so a task costs the same whatever the library's size; the shard count is what grows.
 
 4. Bring back `results/verdict_p2b.*`, `results/p2b/`, `results/verdict.*` (P2's own verdict on these libraries, reported beside), `results/score/`,
    `results/locus/` and `results/fits/`; not `keep/`.
