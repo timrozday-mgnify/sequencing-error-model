@@ -1,31 +1,170 @@
-# Plan: a `pfam` evidence mode (minimal reference)
+# The `pfam` evidence mode: reads on Pfam profiles, with the profiles as the only reference
 
-Status: **explored 2026-11-24; P0 and P1 done (results in §7, P1); P2 ran on HPC on 2026-11-27: no-go (1 of 7 libraries pass; §7, P2).** P0 is [pfam_proto.py](pfam_proto.py);
-P1 is [sources/pfam.py](../src/sequencing_error_model/sources/pfam.py), started before the gate closed as a user exception.
-It sits behind the §6.5.1 decision gate of [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) like the rest of
-phase 11, and is not an input to it. §3's numbers are P0's; where P1 corrects one, §7 says so.
+**Where it stands: a no-go, twice, with both defects of the redesign diagnosed.** The idea works for the
+substitution rate and most of the spectrum (§2, §3), but measured against genomes it does not yet predict them
+well enough to be a source. Nothing here is finished or abandoned; §1 says what holds, §1.3 what the live
+questions are, and §7 what every run measured.
+
+This document is the mode's own working plan, under [PLAN.md](PLAN.md), whose §2 sets how it is used: take the
+cheapest measurement that could change your mind, develop a fix on libraries you have seen, and trust it only once
+it survives libraries that had no part in making it. §1.1's ledger is what keeps that honest here, since
+truth-bearing libraries are the thing this mode can run out of.
+
+`P0`, `P1`, `P2` and `P2b` below are the names of runs that happened, not stages to pass through: the code uses
+them (`runs_p2b.csv`, `params.p2b`, `VERDICT_P2B`), so they stay as identifiers. The gates they used to carry --
+each one blocking the next, with an exit criterion written as a bar -- are retired, for the reasons in PLAN.md §5.
 
 **Idea.** Stack a metagenome's reads on Pfam profiles with [kfpfam](https://github.com/timrozday-mgnify/kfpfam).
 Biological variation differs from column to column; sequencing error is the same everywhere. Use that to
 separate them, with the profiles as the only reference.
 
-## 1. Verdict
+## 1. Where it stands
 
-**Feasible for the substitution rate and most of the spectrum, on one premise: anchor on something biology cannot
-explain.** The shared-component idea does not identify the error on its own (§2). Two anchors do: **in-frame stops**
-(any read, ten ops) and **mate overlap** (paired reads that overlap, all twelve ops; §3.8). They are complementary.
+**The idea is sound and the premise holds: anchor on something biology cannot explain.** The shared-component idea
+does not identify the error on its own (§2). Two anchors do: **in-frame stops** (any read, ten ops) and **mate
+overlap** (paired reads that overlap, all twelve ops; §3.8). They are complementary, which was the design's
+whole hope, and §1.2's last entry is what became of the second one.
 
-What it would give that the other modes cannot: an error rate from reads at **1x coverage, with no assembly, no
-matching genome and no mate overlap**. ERR10889147, the development library, is such a case: only 3 % of its
-pairs place in `pe-overlap`, and those are contaminated by repeats (plan phase 4).
+**What it would give that no other mode can:** an error rate from reads at **1x coverage, with no assembly, no
+matching genome and no mate overlap**. ERR10889147, the development library, is such a case -- only 3 % of its
+pairs place in `pe-overlap`, and those are contaminated by repeats.
 
-What it will not give: `A>G` / `T>C` from stops at all, a full `Context(L,R)`, or a fine-grained model from a small
-library. It should be scoped as a **rate, op-composition and Q / position / mate source**, and as a check on the
-other modes. It is not a fourth full mode.
+**What it will not give:** `A>G` / `T>C` from stops at all, a full `Context(L,R)`, or a fine-grained model from a
+small library. Its scope is a **rate, op-composition and Q / position / mate source**, and a check on the other
+modes. Not a fourth full mode.
 
-**The decisive test is a no-go** (P2, §7). Against the genomes of seven libraries, the fit with both anchors predicts
-0.67–0.93 of the errors, and only one library passes the rule agreed beforehand. The stop anchor alone gets the total
-within 15 % in all seven; the mate-overlap anchor alone undershoots in six, and it is what pulls the combined fit low.
+**What two runs against truth measured** (§7):
+
+| | holds | does not |
+|---|---|---|
+| `P2`, both anchors | the stop anchor alone gets the ten-op total within 15 % in all seven libraries | the mate-overlap anchor undershoots in six and pulls the combined fit to 0.67-0.93 |
+| `P2b`, the redesign | the level, and the Q curve where the errors are: the lowest Q group is 75-90 % of the error budget and is predicted to 0.98-1.01 everywhere | the op mix, which is estimated on sites that are not a sample of the library; and the high-Q tail, 0.77-1.30 |
+
+So the honest summary is: **the level is good, the shape is good where it matters, the op mix is biased by site
+selection, and the high-Q tail is wrong with no fix in hand.** Two of those three problems have a measured cause
+and one of them has a correction that works but is not yet trusted (§1.2).
+
+### 1.1 Sample ledger
+
+Libraries with truth are the resource this mode spends. A fix found by looking at a library cannot also be judged
+by it, so each round of development burns some, and the ledger is what stops a correction being called validated
+on the data that shaped it.
+
+**Spent on development** -- these can measure a mechanism but can no longer judge a fix:
+
+| library | standard | used by | why it is spent |
+|---|---|---|---|
+| ERR10889147 | none (real gut) | `P0`, `P1` | the whole design was tuned on it: T1, the exposure weight, family weights, the overlap guard |
+| `P2`'s seven | D6300, D6305/6, D6331, K-12 | `P2` | the no-go, and then the redesign was built by diagnosing them |
+| `P2b`'s seven | D6300, D6305/6, D6331, K-12 | `P2b` | the second no-go, and all three mix treatments and all three shapes were chosen by looking at them |
+
+Fourteen libraries with genomes, plus the development library. Two notes on what that pool is worth: SRR23926931
+came from `P2`'s own study (the only D6331 without a human background), so it was never fully independent even in
+`P2b`; and SRR16925273 was a named spare, held out before any `P2b` data existed and swapped in for ERR16012166 on
+2026-12-01 when that library turned out to be artefact -- which is the one place the old structure worked exactly
+as intended.
+
+**Unseen, and what the next round needs.** Not yet chosen. The pool is not scarce in principle -- Zymo D6300,
+D6305/D6306 and D6331 runs are plentiful in the SRA and the standards' genomes cover them -- but a set has to be
+picked, and picked **before** looking at any of it. Requirements, from what the two runs learned: reads of 90 bp or
+more (§6); studies none of the fourteen came from, so no shared library prep; the `stopless` screen run first
+(§7, `P2b`), which costs an hour and would have saved a week; and a spread of instrument chemistries, because the
+two-colour / four-colour split turned out to matter for the artefact and for the Ti/Tv spread that drives the mix
+bias.
+
+### 1.2 Decisions
+
+Append-only. What was decided, why, and what would reverse it.
+
+**2026-12-02 -- the defaults stay as `P2b` ran them, though `gap` clears the old bar.** The `gap` correction takes
+five of seven libraries where the shipped default takes three. The default stays `locus` and the no-go stands.
+*Why:* `gap` was chosen by looking at those libraries, so clearing their bar is what overfitting looks like. This
+is not a verdict on `gap`, which may well be right -- it is a statement that these libraries cannot be the ones to
+say so. *Reversed by:* a round on unseen libraries (§1.1) in which `gap` holds.
+
+**2026-12-02 -- `raked` and `overlap` are closed, and the code kept.** Both measured and both fail, for reasons
+that are now understood rather than suspected (§7). *Why keep them:* the next person to have either idea should be
+able to see it was tried and what it did. `raked` additionally becomes useful the day the cells table carries more
+than Q, position and mate. *Reversed by:* a richer cells table, for `raked` only.
+
+**2026-12-02 -- the high-Q tail is parked, not being worked.** *Why:* no candidate fix survives (the contrasts are
+worse there, no other anchor's Q curve is usable, the multi-error-codon cause was withdrawn analytically), and the
+tail holds most of the bases but little of the error budget, so it is the least costly of the mode's defects to
+leave open. *Reversed by:* a candidate appearing, or the mode becoming usable otherwise and the tail becoming the
+thing that blocks it. **Noted the same day:** for the spin-off caller of §1.4 the parking argument inverts, since
+every confident low-depth call divides by the high-Q error rate -- so if that tool is built, this becomes its first
+problem rather than its last ([pfam_snv_calling.md](pfam_snv_calling.md) §11.1).
+
+**2026-12-01 -- ERR16012166 is excluded as unanalysable, and a human named the spare.** Measured at 56.6 %
+dark-cycle artefact before it returned any result (§7, `P2b`). *Why a human:* a library quietly dropped would move
+whatever bar is in use; an exclusion recorded with its measurement and its replacement does not. *Reversed by:*
+nothing -- the measurement stands and the library cannot be searched.
+
+**2026-11-25 -- the mate-overlap anchor is dropped from the design.** `P2` showed it undershooting in six of seven
+libraries and pulling the combined fit low. `P2b` then measured why, twice over: if a disagreeing pair is settled
+by quality, an error in a high-Q base against a correct low-Q one is blamed on the wrong mate, so high-Q errors go
+missing and low-Q ones are invented -- which shows up as both a 10x deficit in its op mix and a collapse of its Q
+curve to 0.04-0.08 in the top group. *Reversed by:* a direction assignment that does not use quality.
+
+### 1.3 What is live
+
+Ordered by what a cheap answer would unblock.
+
+1. **Pick the unseen set** (§1.1). Nothing else can be trusted until this exists, and it costs an afternoon of
+   accession-hunting plus the `stopless` screen. Do it before the next fix, not after.
+2. **What does the op mix's site selection act through?** Not Q, read position or mate -- raking on those moves
+   nothing. So it is sequence context, coverage, or locus identity, and one candidate covariate added to the cells
+   table would test it. A cause here would replace `gap`'s measurement of the bias with a model of it.
+
+   **The best candidate covariate is the profile's own emission distribution**, and it is free: kfpfam already
+   computes the match, so every column carries `p(residue | column)` over the family's whole alignment. The ratio
+   `log p(observed | c) / p(consensus | c)` is a per-column prior on whether a disagreement is a residue the family
+   tolerates, and it is independent of Q, position and mate by construction -- which is exactly what the three
+   margins that failed are not. It speaks only to missense changes (a synonymous one has the same residue, so the
+   ratio is 1; a nonsense one the profile scores near zero anyway, which only restates the stop anchor), and that
+   is a fair match to the defect: the transition excess is concentrated in the ops real variation favours.
+   Cheap test, no new runs: bin the existing locus disagreements that have truth by that ratio and see whether the
+   biology fraction rises with it. Flat bins kill it. Caveat the result will need: Pfam emissions describe what the
+   family tolerates over its whole divergence, not what this clade tolerates now, so a residue rare in the family
+   can be fixed in a strain and the prior is biased toward calling clade-specific variants error -- the same
+   direction as every other bias in this mode. [pfam_snv_calling.md](pfam_snv_calling.md) §9 has it in full, since
+   it matters more for a caller than for the error model.
+3. **Real libraries, for plausibility rather than accuracy** (no genomes, so no truth): the three biome runs long
+   enough (freshwater 145 bp, human gut 112, marine 151), the two 250 bp runs (DRR160704 soil, DRR092732 deep sea),
+   and ERR10889147, each 5 M pairs by stride (`observations.subset`; file order is biased). Soil ERR5866877 (75 bp)
+   and bird gut ERR6785304 (72 bp, DNBSEQ) are too short (§6) and are worth running only to show the mode refuses
+   them. Report rate, ops, Q / position / mate curves, the floor interval, the T1 plateau, standard additions at
+   two doses, and a stop-code check (per-stop `TAA`/`TAG`/`TGA` excess by family, to catch recoding: code 4, 11,
+   15, and selenocysteine). Compare with `pe-overlap` where it works and with `kmer` default mode's spectrum on the
+   same reads (§14) -- whether the stops' rate holds outside coding DNA and stop-adjacent contexts.
+4. **Tiers 2 and 3** (§4, §13.2). Tier 2 against `A>G` / `T>C` truth in the mocks, worth keeping only if it gets
+   within 25 % at Illumina rates. Both are downstream of the mix being fixed, since they inherit it.
+5. **Long reads.** One ONT R10 and one HiFi mock, with BATH or frameshift-joined kfpfam hits, for indel rate and
+   length mod 3 against `reference`. Independent of the substitution problems above, so it could go first if long
+   reads become the priority.
+6. **Integration, if the mode ever becomes a source.** §1.1, §5.6 and §8 of the reference plan, the README, the
+   user guide, and a repeat of the novelty search. No exporter work: exporters read a spec, and this adds a source, not
+   a component.
+
+### 1.4 A spin-off this mode's negatives point at
+
+The column-consensus result of §12 — that a consensus per Pfam column does not identify the error, because a rare
+allele one change from a common one is nearly always another genome — is a variant caller's positive. The same
+pileup read at two resolutions gives a caller both its signal and its null, and a reading frame makes the effect
+spectrum a reference-free false-discovery estimate, which no genomic caller has.
+[pfam_snv_calling.md](pfam_snv_calling.md) collects what is already measured and what the cheap first test is. It
+is **out of this project's scope** (PLAN.md §1 puts variant calling outside it), so it is a separate tool and not
+a direction of this mode; it is recorded because the measurements it rests on are here.
+
+### 1.5 The two things that worked
+
+Worth keeping in view, because both were cheap and both paid:
+
+- **The `stopless` screen.** Written before the data, to catch what ERR16012166 turned out to be. It admitted that
+  library's replacement at 0.013 % stopless, the cleanest of seven, and it costs an hour against the week
+  ERR16012166 cost (§7, `P2b`).
+- **Naming a spare in advance.** It meant a library could be excluded on a measurement without anyone having to
+  argue about whether the exclusion was convenient.
 
 ## 2. Why the shared component needs an anchor
 
@@ -213,175 +352,13 @@ become usable, but **HMMER's ungapped ORF search is the wrong aligner there**. I
 profile aligner ([BATH](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11223822/), HMMER-derived), and at ONT error rates ORFs
 break too often for kfpfam's six-frame input. P4 tests this.
 
-## 7. Phases
+## 7. Results
 
-Each is gated on the one before. Local means a laptop; **HPC means prepared here, run by the user; agents never access HPC**.
+Newest first. Each entry is what a run measured and what it changed. A later entry may withdraw an earlier claim
+and says so; nothing is edited away, because an idea that was tried and failed is worth more on the record than
+one that vanished.
 
-### P0: prototype ✓ (this document, `pfam_proto.py`)
-
-### P1: `sources/pfam.py` (local) ✓
-
-Both anchors, gapped hits, `orfs` and `fit` commands, `pfam` as a spec mode; per-row op sets in `fit.error` (a full set reproduces the old
-fit to the bit) and `compare.op_rates`. 16 tests in `tests/test_pfam.py`, 3 in `tests/test_fit_error.py`.
-
-**What P1 changed from the plan, each found by a test or by the real run:**
-- **T1 is 35, not 30.** On ERR10889147 the undosed crude rate falls 6.4, 4.1, 3.4, 2.1 × 10⁻⁴ over T1 30, 35, 40, 45 before family weights and
-  3.0, 2.8, 2.1 over 35, 40, 45 after. `fit` warns when the plateau fails. P0's 4.5–7 × 10⁻⁴ (T1 30) included chance homology.
-- **Exposure is weighted by P(codon clean).** Errors cluster in low-Q runs, so a codon counted as clean often is not. Without the weight the rate
-  reads −4 % (0.2–0.6 % error), −9 % (1.1 %), −18 % (2.9 %). With it, six seeds each: 0.98 ± 0.03 (0.24 %), 1.01 ± 0.02 (0.6 %),
-  1.02 ± 0.02 (1.1 %), 1.09 ± 0.03 (2.9 %). **Valid to about 1 % error per base.**
-- **Family weights** are a spike-and-slab (negative binomial null) on each family's expected stops under head E, over its own codons. A flat rate per
-  codon flags families for their codon usage. They do the panel's job, so there is no panel file (`read_hits` takes one if cost needs it).
-- **Overlap needs `pe_overlap.place` to agree** with the column offset, plus ≥ 20 outside bases at ≤ 5 % mismatch, plus a family weight. Without the
-  agreement, repeat families (`CshA_repeat`, `Rib`, `DivIVA`, ...) put `A>G` at 2.6 × 10⁻³.
-- A codon the overlap uses is not offered to the stop anchor as well.
-
-**ERR10889147, every 2nd pair, 535,458 reads, T1 35, errors added before ORF calling** (9 minutes and 3.2 GB per fit):
-
-| | Undosed | +0.002 | +0.01 |
-|---|---|---|---|
-| stops | 52 | 313 | 1,137 |
-| overlapped bases / disagreements | 9,186 / 15 | 8,775 / 43 | 7,194 / 151 |
-| recovered, ten ops, full fit | | 1.10 (± 0.07 counting error) | **0.97** (± 0.03) |
-| recovered, all twelve | | 1.22 | 1.05 |
-| crude stop rate, T1 35 / 40 / 45 | | 1.05 / 1.18 / 1.06 | 0.95 / 0.97 / 0.95 |
-| per-op range, ten ops | | 0.83–1.43 | 0.79–1.17 |
-| `A>G`, `T>C` (overlap only) | 2.6, 1.2 × 10⁻⁴ | 1.42, 2.31 | 1.28, 1.58 |
-
-- Before the overlap fix (and at T1 30) the same fits recovered 0.90 at both doses.
-- The `A>G` / `T>C` excess is sampling: at 0.01 the errors that fell on the overlapped bases were 17 each, **1.49x** expected, and the fit
-  follows them. Over all ops, injected over expected was 1.03 at both doses, so the overlap does not select against errors. A library with 3 % placed pairs cannot pin these two ops.
-- Undosed: 3.7 × 10⁻⁴ per base (R1 2.8, R2 4.6), falling from 1.9 × 10⁻² at Q < 20 to 1.3 × 10⁻⁴ at Q ≥ 36. 52 stops, so ± 14 % before the floor. Downweighted:
-  `PF29843` (LINE-1 ORF2p), `PF06262`, `PF26139`, `PF23714`; overlaps `PF08481` (`GBS_Bsp-like`), `PF05103` (`DivIVA`).
-- The floor has no power here: 0 stops in both mates of 3,062 shared codons (95 % bound 9.8 × 10⁻⁴ per codon).
-
-**Exit criteria.**
-- Standard additions at 0.97–1.03 end to end: **met at 0.01 (0.97, on the edge); not testable at 0.002**, whose counting error is ± 7 %. The gap
-  at 0.01 is within counting error, but so is a 3 % loss.
-- Ten ops within phase 2's tolerances on generated reads: **not shown.** The total is within its counting error; per op, the test allows 0.4–2.5 and a
-  geometric mean of 0.75–1.25, because 20,000 reads give too few stops per op. P2's read numbers are what can test it.
-
-**Not done:** the RawR / hmmalign parquet adapter (question 1 below; `pairs.tsv` only), panel file, the `Tile` term, indels.
-
-### P2: mock communities and an isolate, with truth (HPC) - **go / no-go**; run 2026-11-27: **no-go**
-
-**Libraries** (`workflows/pfam/runs.csv`): six ZymoBIOMICS runs (ERR2984773, SRR12324253, SRR12829160, ERR2935805, SRR23926920, SRR32629731; two are
-about 100 bp, where yield is uncertain) and SRR24523812, the isolate with all three modes fitted (phases 5–6), each as 3.6–4.8 M pairs by stride.
-
-**What runs** ([workflows/pfam](../workflows/pfam/README.md)): undosed, +0.002 and +0.01 copies, searched against Pfam 39.0; a fit of both anchors at each dose and of
-each anchor alone undosed; the undosed reads aligned to the genomes (hit tables and alignments kept in `results/keep/` on HPC, §13). `pfam_truth score` then, per library:
-- classifies every counted stop by the genome under it: `error` (a sense codon there), `genome` (a stop there: pseudogene, gene end, misplaced read),
-  `variant` (a site where these reads carry another base at ≥ 20 %), `indel` or `unaligned`;
-- labels **every base of every exposed codon**, not only the stop-adjacent ones a fit saw, and compares each fit's predicted errors with the observed ones per
-  op, Q, mate and read position.
-
-**Go rule** (`pfam_truth.verdict`; **agreed 2026-11-25, before any P2 run**, so not to be changed after seeing its results). A library passes if, for the fit with both anchors:
-- the ten ops' total is within 15 % of the genomes', and its floor's 95 % bound is ≤ 2 × 10⁻⁴ per base (`genome` + `variant` stops the fit kept);
-- no single op, Q group, mate or position quarter is `outside` 25 %, that is off by more than 25 % + 2 sd.
-
-A check counts only where its sd, from the stops and errors counted, is at most half its tolerance. A library whose total has no power neither passes nor fails. **Go** if five of seven
-pass, **no-go** once too many have failed for five to pass. This replaces the earlier "curves inside `reference`'s intervals", which a truth measured
-on millions of bases would have made impossible to meet. Reported but not judged: standard additions, each anchor alone, `A>G` and `T>C` (the anchor test).
-
-**The laptop rehearsal: what it changed before any HPC time was spent.** Reads were simulated from the ten genomes of ZymoBIOMICS' standard with ERR10889147's fitted heads
-and searched with all of Pfam 38.2.
-- **The floor criterion would have failed.** Error-free reads (250,000 pairs, 3x on the bacteria) give 109 stops in 3.9 M exposed codons at T1 35: 2.3 × 10⁻⁴ per base. T1 does not remove it (2.2 at 40, 2.0 at
-  45), nor does T2 (2.0 × 10⁻⁴ at 10, 2.1 at 15, rising beyond), and family weights cannot, as the stops are spread over about 100 families. They concentrate in *L. fermentum*, *Salmonella* and *E. coli*:
-  real pseudogenes.
-- **A stop that recurs at its locus is biology** (`pfam.replicates`, `drop_replicated`): same codon between the same 12-base flanks in other fragments, more often than errors at 1 %
-  could explain (p < 0.01). No Q, no genome, 2 seconds. It drops 80 of 114 at 3x, and nearly all that stay have no second read. **So it needs coverage: at 1x most of the floor remains.**
-- **Rehearsal with errors** (150,000 pairs, 5x on three bacteria, errors at 1.2 × 10⁻³; kit code throughout):
-
-  | | |
-  |---|---|
-  | stops | 279 found: 149 errors (none dropped), 128 in the genomes (113 dropped), 2 unaligned (both dropped) |
-  | floor per base | 4.4 × 10⁻⁴ → 5.2 × 10⁻⁵ (95 % bound 8 × 10⁻⁵) |
-  | ten-op total, fit over genomes | 1.00 ± 0.08 |
-  | standard additions, +0.002 / +0.01 | 1.02 / 0.99 |
-  | anchors alone (ten ops) | stops 1.10, overlap 1.09 |
-  | `A>G`, `T>C` | both 0.81, 1.25; stops alone 0.70, 1.34; overlap alone 0.82, 1.21 |
-
-  149 error stops are too few to test single ops, and the stop anchor's `A>G` / `T>C` are extrapolations. 4–5 M pairs should give 1,000–4,500, depending on the platform.
-- **On ERR10889147** the same filter drops 4 of 52 stops; 23 are contradicted by another read and 25 have none to compare with. Of the added errors 26 % have none, so
-  the undosed excess of unsupported stops (25, where 26 % of about 31 would be 8) is probably biology in rare genomes, and the crude rate an overestimate there. To be turned into an estimate in P3, after P2's
-  truth shows whether the argument holds: real errors also cluster in reads whose flanks are bad.
-
-**Result (2026-11-27): no-go.** 1 of 7 pass, all 7 with power. All seven ran on Slurm with the real images and Pfam 39.0, reads from FIRE. 3.6–4.8 M pairs each;
-88–99 % of exposed reads align, except SRR23926920 (82 %) and SRR32629731 (85 %). Ten-op total, fit over genomes:
-
-| library | both (judged) | passes | stops alone | overlap alone | floor, 95 % bound | additions +0.002 / +0.01 |
-|---|---|---|---|---|---|---|
-| ERR2935805 (D6310, 101 bp) | 0.93 ± 0.02 | yes | 1.08 | 0.71 | 9.9 × 10⁻⁶ | 0.96 / 0.99 |
-| ERR2984773 (D6300) | 0.76 ± 0.01 | no | 0.98 | 0.72 | 3.3 × 10⁻⁵ | 0.99 / 0.98 |
-| SRR12324253 (D6300) | 0.67 ± 0.01 | no | 0.91 | 0.22 | 1.3 × 10⁻⁵ | 0.98 / 0.97 |
-| SRR12829160 (D6300) | 0.84 ± 0.01 | no | 1.01 | 0.88 | 3.2 × 10⁻⁵ | 0.98 / 0.98 |
-| SRR23926920 (D6331, 150 bp) | 0.84 ± 0.01 | no | 0.99 | 0.47 | 1.7 × 10⁻⁵ | 0.96 / 0.96 |
-| SRR24523812 (isolate) | 0.81 ± 0.00 | no | 0.87 | 0.56 | 1.2 × 10⁻⁵ | 0.91 / 0.91 |
-| SRR32629731 (D6331, 99 bp) | 0.90 ± 0.03 | no (`C>T`, `q:30+`) | 0.98 | 0.80 | 5.8 × 10⁻⁵ | 1.00 / 1.00 |
-
-- **The floor holds everywhere**, at most 5.8 × 10⁻⁵ against the 2 × 10⁻⁴ allowed: locus replication and family weights did what the rehearsal said, at real coverage.
-- **Standard additions hold** (0.96–1.00; the isolate 0.91), so the shortfall is not selection on error.
-- **The mate-overlap anchor undercounts on real Illumina reads** (0.22–0.88), which it did not in the rehearsal (1.09), and combining it with the stops pulls the fit down.
-  The stop anchor alone is within 15 % in 7 of 7 and would pass in 3 (ERR2935805, SRR12829160, SRR32629731); the other four miss 1–3 cells, most often `T>G` (0.45–0.67 in four).
-  **This is exploratory**: choosing the anchor after seeing the result does not change the verdict.
-- **Locus consensus** (reported, not judged): the mixture estimate is within about 2 % of the truth **on the codons it labels** in six libraries (e.g. 8.33 vs 8.40 × 10⁻⁴); the isolate 5.43 vs 6.70 × 10⁻³.
-  Those codons are cleaner than the rest: against the truth over all exposed bases the mixture is 0.69–0.95 (0.49 the isolate), so the locus selects on error too, less than the overlap.
-- Next, if the mode is kept, all on P2's `keep/` (hit tables, undosed reads and alignments; no new search): why the overlap anchor undercounts here (§3.8); the
-  `T>G` deficit of the stop anchor; the locus mixture (Tier 1c, §13.2 item 2) and the within-locus contrast (Tier 3, §13.2 item 1) scored per op, Q, mate and
-  position against the same truth, which P2 did not do. A fit of stops and locus without the overlap is then a new design: its rule is to be agreed before it
-  sees libraries P2 did not use. Results: `results/` on HPC.
-
-**Diagnosis (2026-11-27)**, on 1 M pairs each of SRR12324253, ERR2935805 and SRR23926920 cut from `keep/`, and 200,000 of ERR2984773 (1x, from FIRE):
-[pfam_overlap_diag.py](pfam_overlap_diag.py) and [pfam_p2_cells.py](pfam_p2_cells.py); all seven with `workflows/pfam/diagnose.sh`.
-- **The overlap anchor misses two kinds of error, so it cannot set the level.** Neither is a bug.
-  - *Errors in the template*, which both mates read alike. The share of errors the overlap can see is 0.50 in SRR12324253, 0.87 in ERR2935805, 0.96 in
-    SRR23926920 and 1.00 in ERR2984773. SRR12324253's errors in both mates are 98 % unique to one molecule (sites ≥ 5 deep, no other read with the base) and are
-    C>A and G>T (2,286 and 1,031 in mate-1 orientation): oxidative damage (8-oxoG) from library preparation, not strains.
-  - *Insert size*: mates overlap only below two read lengths, and error rises with insert size **with Q, cycle quarter and mate held fixed**:
-    8.3 × 10⁻⁴ (50–100 bp) to 1.3 × 10⁻³ (≥ 350) in ERR2935805, 8 × 10⁻⁴ to 3 × 10⁻³ (700) in SRR12324253, flat to 300 then 2–9 × 10⁻³ beyond 500 in
-    SRR23926920. At Q ≥ 36 in ERR2984773, 5.8 × 10⁻⁵ inside the overlap against 5.9 × 10⁻⁴ outside. The long-insert excess is mostly mate 2 (T>G, A>C, A>T,
-    3.5–4.8x against 1.1–3.3x on mate 1): read-2 chemistry, not damage.
-- **The locus label is right on the bases it labels** (ERR2935805 5.92 against 5.91 × 10⁻⁴; SRR12324253 1.02 against 1.00 × 10⁻³), and it sees template damage
-  (C>A 0.93, G>T 0.94 of the truth in SRR12324253). But those bases are cleaner than the rest: 0.67 (ERR2935805) and 0.90 (SRR12324253) of the truth over all
-  exposed bases, and still 0.75 within Q < 30 groups, so weighting by Q does not fix it; reads without a proper pair and long inserts are under-covered (0.55–0.67).
-  In D6331 the strains' transitions are 2.4–2.8x the truth in the label: the mixture is needed there (P2's removed it).
-- **The within-locus contrast gets the shape right**: on its own bases, within 25 % in every testable cell of all three libraries (Q 0.90–1.02, position, mate,
-  insert 0.80–1.05), D6331's strains included. SRR12324253 and SRR23926920 have binned Q, so their Q shape is not tested.
-- **Insert size is a covariate of error here**, in the exposed Pfam bases too (ERR2935805: 6.8 × 10⁻⁴ under 150 bp, 1.35 × 10⁻³ at ≥ 350). Only an alignment
-  shows it beyond the overlap, so modelling it is a question for `reference` mode in the main plan, not this one.
-- **Correction (2026-11-27).** The locus figures just above compare against the truth of `pfam_p2_cells`, which reuses the contrast prototype's and so
-  neither masks strain-variant sites nor requires MAPQ >= 20, as `pfam_truth` does. Over all seven libraries it runs 4–37 % above P2's truth, and 2.6x in
-  SRR12829160 (6.55 against 2.53 × 10⁻³ per base). The contrast checks compare like with like and stand; how much cleaner the locus bases are is uncertain
-  until that truth is masked. `pfam_contrast_proto.add_truth` now masks as `pfam_truth` does (variant sites by `pfam_overlap_diag.variant_masks`, MAPQ
-  >= 20; checked on a synthetic genome with a repeat and a 50 % variant), and `pfam_p2_cells` rebuilds any older table: the locus figures wait for that
-  rerun (`CELLS_ONLY=1 sbatch workflows/pfam/diagnose.sh`).
-
-**Redesign prototype (2026-11-27; development on P2's data, not a verdict)** ([pfam_redesign_proto.py](pfam_redesign_proto.py)). The overlap anchor is
-dropped; each remaining piece does one job, from the reads and the stop fit alone, and P2's masked score cells judge it under P2's rule:
-
-| design | level | Q, position, mate | op mix | passes (of 7) |
-|---|---|---|---|---|
-| P2's `both` | stops + overlap | the fit | the fit | 1 |
-| `stops` alone | stops | the fit | the fit | 3 |
-| contrast shape (`--shape relative` / `additive`) | stops | within-locus contrast | locus label | 1 / 3 |
-| **hybrid** (`--shape stops`, the default) | stops | the stop fit's own | locus label | **5** |
-
-- The locus op mix removes the stop fit's op failures: `T>G`, outside in four libraries with stops alone (0.45–0.67), is within in all seven. What remains
-  outside in the hybrid is one cell each in two libraries: Q ≥ 36 in ERR2984773 (1.80, the stop fit's own Q curve) and `A>T` in SRR12829160 (0.71).
-- `A>G` / `T>C`, which P2 does not judge, come from the locus label at 0.90–1.24 of the truth where there are no strains (both: 0.01–0.84); in D6331 the
-  label's strain transitions push them to 1.29–2.56, and the isolate's `T>C` is 1.49.
-- **With P2's locus mixture** (`--locus`: each op's labels times its complementary pair's error share on the coding strand; not where omega ≥ 0.5, as in
-  the isolate, 0.89, where biology looks like error) the passes stay 5 of 7 and D6331 comes down only part of the way: SRR32629731 `A>G` 1.29 → 1.02,
-  `T>C` 2.56 → 2.03; SRR23926920 1.59 → 1.41 and 1.85 → 1.65. The mixture's omega is from recurring alleles, and singleton variants are less purged
-  (`pfam_locus`), so it leaves strain transitions in. Without strains it changes little (0.99–1.22).
-- The contrast's shape, right on its own bases, is wrong on all bases (Q ≥ 36 1.6–3.1, Q < 20 0.58–0.67): the locus bases are not equally clean in every
-  Q group, so their shape is not the library's. The contrast stays a check, not a source of the shape.
-- **Chosen after seeing P2, on P2's libraries**, so it cannot reverse P2's no-go. Before a P2b: the mixture-corrected op mix for `A>G` / `T>C`, the
-  masked truth in `pfam_p2_cells`, a rule written down first, and libraries P2 did not use.
-
-- **No-go** outcome is still useful: report the floor and keep the mode as a lower-effort check, or drop it.
-
-### P2b: the redesign against truth, on libraries P2 did not use (HPC) - **go / no-go**; rule agreed 2026-11-27, before any P2b data
+### 2026-12-02 -- `P2b`: the redesign against truth, on libraries `P2` did not use (HPC)
 
 **Design, fixed by the prototype above** (`pfam_redesign_proto.py`, default `--shape stops` with `--locus`): the stop fit of P2 (T1 35, T2 6, Pfam
 39.0, kfpfam Mode A) gives the level and the Q / position / mate shape; the substitution mix is the locus label (a base against the unanimous base of two
@@ -465,7 +442,9 @@ screen it:
 zcat <r1>.fastq.gz | awk 'NR%4==2' | awk '{n++} /GGGGGGGGGGGGGGGGGGGG/ {g++} END {printf "%.1f%% of %d\n", 100*g/n, n}'
 ```
 
-**Rule** (`pfam_redesign_proto.py verdict`; agreed 2026-11-27, not to be changed after seeing P2b's results). A library passes if, for the design:
+**The rule this run was judged against** (`pfam_redesign_proto.py verdict`), recorded as it stood: agreed 2026-11-27, before any `P2b`
+data, and not changed after. It is history now, not a live bar -- PLAN.md §5 retires the structure -- but it is why the result below
+could not be argued with afterwards, and §1.2's first entry is what it cost. A library passed if, for the design:
 - P2's checks pass (`pfam_truth.checks`, `passed`): the ten-op total within 15 %, the floor's 95 % bound <= 2 × 10⁻⁴, no op, Q group, mate or position
   quarter `outside` 25 % + 2 sd, each check counted only where its sd is at most half its tolerance; and
 - **`A>G` and `T>C` are judged too**, at 25 % + 2 sd, with sd = ratio × √(1 / labels of that op + 1 / observed + 1 / stops in the fit), and the same
@@ -582,23 +561,221 @@ seeing these libraries, so each is development and none may judge anything here;
 
 The honest test of `gap` and `raked` is libraries that did not choose them. Until then the mix's defect is diagnosed and the no-go stands.
 
-### P3: real libraries (HPC)
-- The three biome runs long enough (freshwater 145 bp, human gut 112, marine 151), the two 250 bp runs (DRR160704 soil, DRR092732 deep sea), and
-  ERR10889147, each 5 M pairs by stride (`observations.subset`; file order is biased). Soil ERR5866877 (75 bp) and bird gut ERR6785304
-  (72 bp, DNBSEQ) are too short (§6), and are run only to show the mode refuses them.
-- Report: rate, ops, Q / position / mate curves, the floor interval, T1 plateau, standard additions at two doses, and a stop-code check
-  (per-stop `TAA`/`TAG`/`TGA` excess by family, to catch recoding: code 4, 11, 15, and selenocysteine).
-- Compare with `pe-overlap` where it works, and with `kmer` default mode's spectrum on the same reads (§14): whether the stops' rate holds
-  outside coding DNA and stop-adjacent contexts. Skip long reads here.
-- **Exit:** the plateau and the dose-response hold in every biome, or the biomes where they do not are named.
+**Measured (2026-12-02), on the tables the no-go run left**, by `--compare` over all four mixes and all three shapes. `A>G` / `T>C` against truth, and
+whether the library passes:
 
-### P4: tiers 2 and 3, and long reads (HPC, only after P2's go)
-- Tier 2 against `A>G` / `T>C` truth in the mocks. Keep it only if it gets within 25 % at Illumina rates.
-- Long reads: one ONT R10 and one HiFi mock the user chooses, with BATH or frameshift-joined kfpfam hits, for indel rate and length mod 3 against `reference`.
+| library | `locus` | `gap` | `raked` | `overlap` |
+|---|---|---|---|---|
+| SRR11558947 | 1.03, 0.97 pass | 0.98, 0.92 pass | 1.03, 0.97 pass | 1.09, 1.14 pass |
+| SRR15702472 | 1.16, 1.26 pass | 0.83, 0.91 pass | 1.16, 1.26 pass | 0.24, 0.09 fail |
+| SRR16925273 | 1.19, 1.36 fail | 0.96, 1.09 **pass** | 1.19, 1.36 fail | 0.26, 0.10 fail |
+| SRR23926931 | 1.32, 1.76 fail | 0.69, 0.91 fail | 1.32, 1.76 fail | 0.24, 0.09 fail |
+| SRR32316197 | 1.37, 1.41 fail | 0.91, 0.93 **pass** | 1.38, 1.41 fail | 0.65, 0.74 fail |
+| SRR33710516 | 1.11, 1.01 pass | 0.95, 0.87 pass | 1.11, 1.01 pass | 0.64, 0.66 fail |
+| SRR33795049 | 1.10, 1.12 fail | 1.03, 1.05 fail | 1.11, 1.12 fail | 0.93, 0.88 fail |
+| **passing** | **3** | **5** | **3** | **1** |
 
-### P5: integration
-- Update §1.1, §5.6, §8 of the main plan, the README, and the user guide. Repeat the novelty search. No exporter work: exporters read a spec, and
-  the mode adds a source, not a component. It earns a place in joint fitting (phase 11) only if P2 is a go, and P2 was a no-go (§7).
+- **`gap` reaches five of seven, and that may not be read as a go.** The rule's bar is five, and `gap` is not the design the rule names (`--shape stops`
+  with `--locus`): it was chosen after seeing these libraries' results, so clearing their bar is what overfitting looks like and not evidence. The
+  no-go stands. What the number does say is that the diagnosis was right about the mechanism: the two libraries still failing fail for the two reasons
+  already named, SRR23926931 on `gap`'s own over-correction (`A>G` 0.69, 31 % low) and SRR33795049 on its Q tail, its transitions landing at 1.03 and
+  1.05 once the gap is out. Validation needs libraries that did not choose the correction, with the correction written down first.
+- **`raked` changes nothing, which is itself the result.** Every library's ratios move in the third decimal at most (SRR32316197's `A>G` 1.37 to 1.38;
+  the rest unmoved) and no verdict changes. So the site selection does **not** act through Q, read position or mate -- the only margins P2's cells
+  resolve -- and poststratifying on them cannot touch it. It acts through something the cells do not hold: sequence context, coverage, or locus identity.
+  That makes `gap`, which measures the bias rather than modelling it, the only treatment of this defect that can work on the cells as they are, and it
+  closes off the line of attack that looked most principled going in.
+- **`overlap` fails as predicted**, and loses two libraries `locus` already had right.
+
+**The shapes, measured, and `stops` wins everywhere.** Worst cell over the Q, position and mate checks:
+
+| library | `stops` | `relative` | `additive` | `relative` by Q group (`q:0+` to `q:36+`) |
+|---|---|---|---|---|
+| SRR11558947 | **0.07** | 0.78 | 4.58 | 0.98, 0.84, 0.87, 1.78 |
+| SRR15702472 | **0.28** | 2.64 | 2.67 | 0.78, 0.88, 1.93, 3.64 |
+| SRR16925273 | **0.21** | 1.56 | 3.07 | 0.83, 0.66, 1.00, 2.56 |
+| SRR23926931 | **0.79** | 0.98 | 0.98 | 0.02, -, 1.04, - |
+| SRR32316197 | **0.17** | 1.64 | 2.04 | 0.84, 0.83, -, 2.64 |
+| SRR33710516 | **0.06** | 2.00 | 0.41 | 0.55, 0.47, -, 3.00 |
+| SRR33795049 | **0.43** | 1.48 | 15.10 | 1.10, 0.89, 1.03, 2.48 |
+
+- **Both contrasts break in the top Q group, 2.5 to 3.6 times high**, which is the one place the design offered them for. A locus mismatch at `q:36+` is
+  mostly not an error: the true rate there is ~1e-4 while strain variation does not thin out with Q, so the contrast reads biology as error exactly
+  where errors are rarest. It is the same contaminant as the op mix's transitions, in the same direction, and it is worst where the stop fit's own
+  residual already was.
+- **The claim it was offered on is withdrawn.** The prototype said `relative` is "better in the small high-Q cells"; it is where it is worst, by a
+  factor of 3. Corrected there too.
+- **Read `worst`, not `passed`, for a shape.** A cell that far out is `untested` for want of power, so a bad shape can pass: SRR15702472 passes under
+  `relative` with its top Q group at 3.64.
+- **So nothing in the design fixes the Q tail**, and the stop fit's own curve, 0.06-0.79 worst cell, is the best there is. With the multi-error-codon
+  cause withdrawn analytically, the contrast measured and worse, and no other anchor usable, the tail is an open defect with no candidate fix in hand
+  -- which is a cleaner place to stand than the three candidates it had this morning, all of which are now closed.
+
+### 2026-11-27 -- `P2`: mock communities and an isolate, with truth (HPC)
+
+**Libraries** (`workflows/pfam/runs.csv`): six ZymoBIOMICS runs (ERR2984773, SRR12324253, SRR12829160, ERR2935805, SRR23926920, SRR32629731; two are
+about 100 bp, where yield is uncertain) and SRR24523812, the isolate with all three modes fitted (phases 5–6), each as 3.6–4.8 M pairs by stride.
+
+**What runs** ([workflows/pfam](../workflows/pfam/README.md)): undosed, +0.002 and +0.01 copies, searched against Pfam 39.0; a fit of both anchors at each dose and of
+each anchor alone undosed; the undosed reads aligned to the genomes (hit tables and alignments kept in `results/keep/` on HPC, §13). `pfam_truth score` then, per library:
+- classifies every counted stop by the genome under it: `error` (a sense codon there), `genome` (a stop there: pseudogene, gene end, misplaced read),
+  `variant` (a site where these reads carry another base at ≥ 20 %), `indel` or `unaligned`;
+- labels **every base of every exposed codon**, not only the stop-adjacent ones a fit saw, and compares each fit's predicted errors with the observed ones per
+  op, Q, mate and read position.
+
+**The rule this run was judged against** (`pfam_truth.verdict`; **agreed 2026-11-25, before any `P2` run**, so not to be changed after seeing its results). A library passes if, for the fit with both anchors:
+- the ten ops' total is within 15 % of the genomes', and its floor's 95 % bound is ≤ 2 × 10⁻⁴ per base (`genome` + `variant` stops the fit kept);
+- no single op, Q group, mate or position quarter is `outside` 25 %, that is off by more than 25 % + 2 sd.
+
+A check counts only where its sd, from the stops and errors counted, is at most half its tolerance. A library whose total has no power neither passes nor fails. **Go** if five of seven
+pass, **no-go** once too many have failed for five to pass. This replaces the earlier "curves inside `reference`'s intervals", which a truth measured
+on millions of bases would have made impossible to meet. Reported but not judged: standard additions, each anchor alone, `A>G` and `T>C` (the anchor test).
+
+**The laptop rehearsal: what it changed before any HPC time was spent.** Reads were simulated from the ten genomes of ZymoBIOMICS' standard with ERR10889147's fitted heads
+and searched with all of Pfam 38.2.
+- **The floor criterion would have failed.** Error-free reads (250,000 pairs, 3x on the bacteria) give 109 stops in 3.9 M exposed codons at T1 35: 2.3 × 10⁻⁴ per base. T1 does not remove it (2.2 at 40, 2.0 at
+  45), nor does T2 (2.0 × 10⁻⁴ at 10, 2.1 at 15, rising beyond), and family weights cannot, as the stops are spread over about 100 families. They concentrate in *L. fermentum*, *Salmonella* and *E. coli*:
+  real pseudogenes.
+- **A stop that recurs at its locus is biology** (`pfam.replicates`, `drop_replicated`): same codon between the same 12-base flanks in other fragments, more often than errors at 1 %
+  could explain (p < 0.01). No Q, no genome, 2 seconds. It drops 80 of 114 at 3x, and nearly all that stay have no second read. **So it needs coverage: at 1x most of the floor remains.**
+- **Rehearsal with errors** (150,000 pairs, 5x on three bacteria, errors at 1.2 × 10⁻³; kit code throughout):
+
+  | | |
+  |---|---|
+  | stops | 279 found: 149 errors (none dropped), 128 in the genomes (113 dropped), 2 unaligned (both dropped) |
+  | floor per base | 4.4 × 10⁻⁴ → 5.2 × 10⁻⁵ (95 % bound 8 × 10⁻⁵) |
+  | ten-op total, fit over genomes | 1.00 ± 0.08 |
+  | standard additions, +0.002 / +0.01 | 1.02 / 0.99 |
+  | anchors alone (ten ops) | stops 1.10, overlap 1.09 |
+  | `A>G`, `T>C` | both 0.81, 1.25; stops alone 0.70, 1.34; overlap alone 0.82, 1.21 |
+
+  149 error stops are too few to test single ops, and the stop anchor's `A>G` / `T>C` are extrapolations. 4–5 M pairs should give 1,000–4,500, depending on the platform.
+- **On ERR10889147** the same filter drops 4 of 52 stops; 23 are contradicted by another read and 25 have none to compare with. Of the added errors 26 % have none, so
+  the undosed excess of unsupported stops (25, where 26 % of about 31 would be 8) is probably biology in rare genomes, and the crude rate an overestimate there. To be turned into an estimate in P3, after P2's
+  truth shows whether the argument holds: real errors also cluster in reads whose flanks are bad.
+
+**Result (2026-11-27): no-go.** 1 of 7 pass, all 7 with power. All seven ran on Slurm with the real images and Pfam 39.0, reads from FIRE. 3.6–4.8 M pairs each;
+88–99 % of exposed reads align, except SRR23926920 (82 %) and SRR32629731 (85 %). Ten-op total, fit over genomes:
+
+| library | both (judged) | passes | stops alone | overlap alone | floor, 95 % bound | additions +0.002 / +0.01 |
+|---|---|---|---|---|---|---|
+| ERR2935805 (D6310, 101 bp) | 0.93 ± 0.02 | yes | 1.08 | 0.71 | 9.9 × 10⁻⁶ | 0.96 / 0.99 |
+| ERR2984773 (D6300) | 0.76 ± 0.01 | no | 0.98 | 0.72 | 3.3 × 10⁻⁵ | 0.99 / 0.98 |
+| SRR12324253 (D6300) | 0.67 ± 0.01 | no | 0.91 | 0.22 | 1.3 × 10⁻⁵ | 0.98 / 0.97 |
+| SRR12829160 (D6300) | 0.84 ± 0.01 | no | 1.01 | 0.88 | 3.2 × 10⁻⁵ | 0.98 / 0.98 |
+| SRR23926920 (D6331, 150 bp) | 0.84 ± 0.01 | no | 0.99 | 0.47 | 1.7 × 10⁻⁵ | 0.96 / 0.96 |
+| SRR24523812 (isolate) | 0.81 ± 0.00 | no | 0.87 | 0.56 | 1.2 × 10⁻⁵ | 0.91 / 0.91 |
+| SRR32629731 (D6331, 99 bp) | 0.90 ± 0.03 | no (`C>T`, `q:30+`) | 0.98 | 0.80 | 5.8 × 10⁻⁵ | 1.00 / 1.00 |
+
+- **The floor holds everywhere**, at most 5.8 × 10⁻⁵ against the 2 × 10⁻⁴ allowed: locus replication and family weights did what the rehearsal said, at real coverage.
+- **Standard additions hold** (0.96–1.00; the isolate 0.91), so the shortfall is not selection on error.
+- **The mate-overlap anchor undercounts on real Illumina reads** (0.22–0.88), which it did not in the rehearsal (1.09), and combining it with the stops pulls the fit down.
+  The stop anchor alone is within 15 % in 7 of 7 and would pass in 3 (ERR2935805, SRR12829160, SRR32629731); the other four miss 1–3 cells, most often `T>G` (0.45–0.67 in four).
+  **This is exploratory**: choosing the anchor after seeing the result does not change the verdict.
+- **Locus consensus** (reported, not judged): the mixture estimate is within about 2 % of the truth **on the codons it labels** in six libraries (e.g. 8.33 vs 8.40 × 10⁻⁴); the isolate 5.43 vs 6.70 × 10⁻³.
+  Those codons are cleaner than the rest: against the truth over all exposed bases the mixture is 0.69–0.95 (0.49 the isolate), so the locus selects on error too, less than the overlap.
+- Next, if the mode is kept, all on P2's `keep/` (hit tables, undosed reads and alignments; no new search): why the overlap anchor undercounts here (§3.8); the
+  `T>G` deficit of the stop anchor; the locus mixture (Tier 1c, §13.2 item 2) and the within-locus contrast (Tier 3, §13.2 item 1) scored per op, Q, mate and
+  position against the same truth, which P2 did not do. A fit of stops and locus without the overlap is then a new design: its rule is to be agreed before it
+  sees libraries P2 did not use. Results: `results/` on HPC.
+
+**Diagnosis (2026-11-27)**, on 1 M pairs each of SRR12324253, ERR2935805 and SRR23926920 cut from `keep/`, and 200,000 of ERR2984773 (1x, from FIRE):
+[pfam_overlap_diag.py](pfam_overlap_diag.py) and [pfam_p2_cells.py](pfam_p2_cells.py); all seven with `workflows/pfam/diagnose.sh`.
+- **The overlap anchor misses two kinds of error, so it cannot set the level.** Neither is a bug.
+  - *Errors in the template*, which both mates read alike. The share of errors the overlap can see is 0.50 in SRR12324253, 0.87 in ERR2935805, 0.96 in
+    SRR23926920 and 1.00 in ERR2984773. SRR12324253's errors in both mates are 98 % unique to one molecule (sites ≥ 5 deep, no other read with the base) and are
+    C>A and G>T (2,286 and 1,031 in mate-1 orientation): oxidative damage (8-oxoG) from library preparation, not strains.
+  - *Insert size*: mates overlap only below two read lengths, and error rises with insert size **with Q, cycle quarter and mate held fixed**:
+    8.3 × 10⁻⁴ (50–100 bp) to 1.3 × 10⁻³ (≥ 350) in ERR2935805, 8 × 10⁻⁴ to 3 × 10⁻³ (700) in SRR12324253, flat to 300 then 2–9 × 10⁻³ beyond 500 in
+    SRR23926920. At Q ≥ 36 in ERR2984773, 5.8 × 10⁻⁵ inside the overlap against 5.9 × 10⁻⁴ outside. The long-insert excess is mostly mate 2 (T>G, A>C, A>T,
+    3.5–4.8x against 1.1–3.3x on mate 1): read-2 chemistry, not damage.
+- **The locus label is right on the bases it labels** (ERR2935805 5.92 against 5.91 × 10⁻⁴; SRR12324253 1.02 against 1.00 × 10⁻³), and it sees template damage
+  (C>A 0.93, G>T 0.94 of the truth in SRR12324253). But those bases are cleaner than the rest: 0.67 (ERR2935805) and 0.90 (SRR12324253) of the truth over all
+  exposed bases, and still 0.75 within Q < 30 groups, so weighting by Q does not fix it; reads without a proper pair and long inserts are under-covered (0.55–0.67).
+  In D6331 the strains' transitions are 2.4–2.8x the truth in the label: the mixture is needed there (P2's removed it).
+- **The within-locus contrast gets the shape right**: on its own bases, within 25 % in every testable cell of all three libraries (Q 0.90–1.02, position, mate,
+  insert 0.80–1.05), D6331's strains included. SRR12324253 and SRR23926920 have binned Q, so their Q shape is not tested.
+- **Insert size is a covariate of error here**, in the exposed Pfam bases too (ERR2935805: 6.8 × 10⁻⁴ under 150 bp, 1.35 × 10⁻³ at ≥ 350). Only an alignment
+  shows it beyond the overlap, so modelling it is a question for `reference` mode in the main plan, not this one.
+- **Correction (2026-11-27).** The locus figures just above compare against the truth of `pfam_p2_cells`, which reuses the contrast prototype's and so
+  neither masks strain-variant sites nor requires MAPQ >= 20, as `pfam_truth` does. Over all seven libraries it runs 4–37 % above P2's truth, and 2.6x in
+  SRR12829160 (6.55 against 2.53 × 10⁻³ per base). The contrast checks compare like with like and stand; how much cleaner the locus bases are is uncertain
+  until that truth is masked. `pfam_contrast_proto.add_truth` now masks as `pfam_truth` does (variant sites by `pfam_overlap_diag.variant_masks`, MAPQ
+  >= 20; checked on a synthetic genome with a repeat and a 50 % variant), and `pfam_p2_cells` rebuilds any older table: the locus figures wait for that
+  rerun (`CELLS_ONLY=1 sbatch workflows/pfam/diagnose.sh`).
+
+**Redesign prototype (2026-11-27; development on P2's data, not a verdict)** ([pfam_redesign_proto.py](pfam_redesign_proto.py)). The overlap anchor is
+dropped; each remaining piece does one job, from the reads and the stop fit alone, and P2's masked score cells judge it under P2's rule:
+
+| design | level | Q, position, mate | op mix | passes (of 7) |
+|---|---|---|---|---|
+| P2's `both` | stops + overlap | the fit | the fit | 1 |
+| `stops` alone | stops | the fit | the fit | 3 |
+| contrast shape (`--shape relative` / `additive`) | stops | within-locus contrast | locus label | 1 / 3 |
+| **hybrid** (`--shape stops`, the default) | stops | the stop fit's own | locus label | **5** |
+
+- The locus op mix removes the stop fit's op failures: `T>G`, outside in four libraries with stops alone (0.45–0.67), is within in all seven. What remains
+  outside in the hybrid is one cell each in two libraries: Q ≥ 36 in ERR2984773 (1.80, the stop fit's own Q curve) and `A>T` in SRR12829160 (0.71).
+- `A>G` / `T>C`, which P2 does not judge, come from the locus label at 0.90–1.24 of the truth where there are no strains (both: 0.01–0.84); in D6331 the
+  label's strain transitions push them to 1.29–2.56, and the isolate's `T>C` is 1.49.
+- **With P2's locus mixture** (`--locus`: each op's labels times its complementary pair's error share on the coding strand; not where omega ≥ 0.5, as in
+  the isolate, 0.89, where biology looks like error) the passes stay 5 of 7 and D6331 comes down only part of the way: SRR32629731 `A>G` 1.29 → 1.02,
+  `T>C` 2.56 → 2.03; SRR23926920 1.59 → 1.41 and 1.85 → 1.65. The mixture's omega is from recurring alleles, and singleton variants are less purged
+  (`pfam_locus`), so it leaves strain transitions in. Without strains it changes little (0.99–1.22).
+- The contrast's shape, right on its own bases, is wrong on all bases (Q ≥ 36 1.6–3.1, Q < 20 0.58–0.67): the locus bases are not equally clean in every
+  Q group, so their shape is not the library's. The contrast stays a check, not a source of the shape.
+- **Chosen after seeing P2, on P2's libraries**, so it cannot reverse P2's no-go. Before a P2b: the mixture-corrected op mix for `A>G` / `T>C`, the
+  masked truth in `pfam_p2_cells`, a rule written down first, and libraries P2 did not use.
+
+- **No-go** outcome is still useful: report the floor and keep the mode as a lower-effort check, or drop it.
+
+### `P1`: `sources/pfam.py`, and what the real run changed from the prototype (local)
+
+Both anchors, gapped hits, `orfs` and `fit` commands, `pfam` as a spec mode; per-row op sets in `fit.error` (a full set reproduces the old
+fit to the bit) and `compare.op_rates`. 16 tests in `tests/test_pfam.py`, 3 in `tests/test_fit_error.py`.
+
+**What P1 changed from the plan, each found by a test or by the real run:**
+- **T1 is 35, not 30.** On ERR10889147 the undosed crude rate falls 6.4, 4.1, 3.4, 2.1 × 10⁻⁴ over T1 30, 35, 40, 45 before family weights and
+  3.0, 2.8, 2.1 over 35, 40, 45 after. `fit` warns when the plateau fails. P0's 4.5–7 × 10⁻⁴ (T1 30) included chance homology.
+- **Exposure is weighted by P(codon clean).** Errors cluster in low-Q runs, so a codon counted as clean often is not. Without the weight the rate
+  reads −4 % (0.2–0.6 % error), −9 % (1.1 %), −18 % (2.9 %). With it, six seeds each: 0.98 ± 0.03 (0.24 %), 1.01 ± 0.02 (0.6 %),
+  1.02 ± 0.02 (1.1 %), 1.09 ± 0.03 (2.9 %). **Valid to about 1 % error per base.**
+- **Family weights** are a spike-and-slab (negative binomial null) on each family's expected stops under head E, over its own codons. A flat rate per
+  codon flags families for their codon usage. They do the panel's job, so there is no panel file (`read_hits` takes one if cost needs it).
+- **Overlap needs `pe_overlap.place` to agree** with the column offset, plus ≥ 20 outside bases at ≤ 5 % mismatch, plus a family weight. Without the
+  agreement, repeat families (`CshA_repeat`, `Rib`, `DivIVA`, ...) put `A>G` at 2.6 × 10⁻³.
+- A codon the overlap uses is not offered to the stop anchor as well.
+
+**ERR10889147, every 2nd pair, 535,458 reads, T1 35, errors added before ORF calling** (9 minutes and 3.2 GB per fit):
+
+| | Undosed | +0.002 | +0.01 |
+|---|---|---|---|
+| stops | 52 | 313 | 1,137 |
+| overlapped bases / disagreements | 9,186 / 15 | 8,775 / 43 | 7,194 / 151 |
+| recovered, ten ops, full fit | | 1.10 (± 0.07 counting error) | **0.97** (± 0.03) |
+| recovered, all twelve | | 1.22 | 1.05 |
+| crude stop rate, T1 35 / 40 / 45 | | 1.05 / 1.18 / 1.06 | 0.95 / 0.97 / 0.95 |
+| per-op range, ten ops | | 0.83–1.43 | 0.79–1.17 |
+| `A>G`, `T>C` (overlap only) | 2.6, 1.2 × 10⁻⁴ | 1.42, 2.31 | 1.28, 1.58 |
+
+- Before the overlap fix (and at T1 30) the same fits recovered 0.90 at both doses.
+- The `A>G` / `T>C` excess is sampling: at 0.01 the errors that fell on the overlapped bases were 17 each, **1.49x** expected, and the fit
+  follows them. Over all ops, injected over expected was 1.03 at both doses, so the overlap does not select against errors. A library with 3 % placed pairs cannot pin these two ops.
+- Undosed: 3.7 × 10⁻⁴ per base (R1 2.8, R2 4.6), falling from 1.9 × 10⁻² at Q < 20 to 1.3 × 10⁻⁴ at Q ≥ 36. 52 stops, so ± 14 % before the floor. Downweighted:
+  `PF29843` (LINE-1 ORF2p), `PF06262`, `PF26139`, `PF23714`; overlaps `PF08481` (`GBS_Bsp-like`), `PF05103` (`DivIVA`).
+- The floor has no power here: 0 stops in both mates of 3,062 shared codons (95 % bound 9.8 × 10⁻⁴ per codon).
+
+**What this was meant to show, and what it showed.**
+- Standard additions at 0.97–1.03 end to end: **met at 0.01 (0.97, on the edge); not testable at 0.002**, whose counting error is ± 7 %. The gap
+  at 0.01 is within counting error, but so is a 3 % loss.
+- Ten ops within phase 2's tolerances on generated reads: **not shown.** The total is within its counting error; per op, the test allows 0.4–2.5 and a
+  geometric mean of 0.75–1.25, because 20,000 reads give too few stops per op. P2's read numbers are what can test it.
+
+**Not done:** the RawR / hmmalign parquet adapter (question 1 below; `pairs.tsv` only), panel file, the `Tile` term, indels.
+
+### `P0`: the prototype (`pfam_proto.py`)
+
+Its measurements are §3; §7's later entries say where `P1` corrects one.
 
 ## 8. HPC preparation
 
@@ -620,12 +797,18 @@ without containers. It reuses `sem-tools.sif` (phase 6b), and the kfpfam image, 
 | **Wrong source-codon prior** | per-op split (3.3) | stack prior; per-op dose-response |
 | **Scooped** | novelty not checked deeply | P5 |
 
-## 10. Open questions
+## 10. Standing questions
 
-1. **The hmmalign parquet:** where is it, and does it have GA-only or all hits, nucleotides or residues?
-2. ~~Go / no-go rule in P2~~: agreed as proposed on 2026-11-25 (§7); applied 2026-11-27, no-go.
-3. **The gate.** The main plan says nothing in phases 9–11 starts before §6.5.1 closes. The user made an exception for P1. P2 needs its own;
-   the argument is that it does not touch `kmer` mode and can share an HPC window with the gate run.
+Questions about the mode itself, as opposed to the live work in §1.3.
+
+1. **The hmmalign parquet:** where is it, and does it have GA-only or all hits, nucleotides or residues? The
+   adapter for it was never written; `pairs.tsv` is the only input path.
+2. **Does the stop anchor's rate hold outside stop-adjacent contexts?** Structural, and the thing that decides
+   whether a rate from this mode is genome-wide or not. §1.3 item 3 is how it gets tested.
+3. ~~A go / no-go rule for `P2`~~: agreed 2026-11-25, applied 2026-11-27, no-go; a second for `P2b`, agreed
+   2026-11-27, applied 2026-12-02, also a no-go. Both are now records in §7 rather than live rules, and PLAN.md §5
+   says why that structure is retired.
+4. ~~Whether this mode needs its own exception to the `kmer` decision gate~~: moot, the gate is retired.
 
 ## 11. Reproduce
 

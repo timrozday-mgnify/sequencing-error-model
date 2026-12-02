@@ -23,8 +23,9 @@ Three evidence modes train the same kind of model, so they can validate each oth
 The pe-overlap and reference modes are built first and used to check the kmer mode.
 Further sources (ONT duplex reads, GATK/DADA2 error tables) come later.
 
-See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for scope, feasibility,
-limitations and the phased plan.
+See [docs/PLAN.md](docs/PLAN.md) for the purpose, where the work stands, the open questions, and the logs of what
+has been measured and decided. [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) remains the reference for
+scope, feasibility, limitations, the model formulation and the architecture.
 
 ## Usage
 
