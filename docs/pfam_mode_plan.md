@@ -497,7 +497,41 @@ the seven, and all seven searches ran at the measured block rate, so the run its
 - **The Q shape (SRR33795049).** Its mix is right (Ti/Tv 1.01) and its whole error is a rise in Q: 1.09, 1.21, 1.29, 1.43 at `q:0+`, `q:20+`, `q:30+`,
   `q:36+`. The sign flips between libraries (SRR15702472 and SRR16925273 *fall* to 0.72 and 0.79 at `q:36+`), so it is the known approximation of the
   design above -- the locus bases are cleaner than the rest by different amounts in different Q groups -- and not a bias. It fails only here because
-  this is the deepest library, where the error bars are tightest. Left for after the mix; a correction factor is the wrong shape of fix for it.
+  this is the deepest library, where the error bars are tightest. Examined next.
+
+**The Q shape, examined (2026-12-02).** With each fit's own level divided out, so that this is shape and nothing else:
+
+| library | `q:0+` | `q:20+` | `q:30+` | `q:36+` | budget in `q:0+` | rate in `q:0+` | rate in `q:36+` | tilt |
+|---|---|---|---|---|---|---|---|---|
+| SRR11558947 | 1.01 | 0.94 | 0.97 | 0.96 | 86.4 % | 7.2e-02 | 7.1e-05 | 1.57 |
+| SRR15702472 | 1.01 | 1.16 | 1.02 | 0.77 | 90.0 % | 3.3e-02 | 1.2e-04 | 1.44 |
+| SRR16925273 | 1.01 | 1.01 | 0.99 | 0.87 | 90.5 % | 3.8e-02 | 1.2e-04 | 1.16 |
+| SRR23926931 | 1.73 | - | 1.00 | - | 0.0 % | 4.6e-02 | - | 1.70 |
+| SRR32316197 | 0.98 | 0.99 | - | 1.12 | 83.8 % | 6.7e-02 | 1.9e-04 | 1.24 |
+| SRR33710516 | 1.00 | 1.05 | - | 0.98 | 75.4 % | 8.5e-02 | 9.7e-05 | 1.32 |
+| SRR33795049 | 0.98 | 1.10 | 1.17 | 1.30 | 90.0 % | 8.9e-02 | 1.3e-04 | 1.13 |
+
+- **The residual is confined to the high-Q tail, and the error budget is not there.** `q:0+` carries 75-90 % of the observed errors, at 3 to 9 % a base,
+  and is predicted to 0.98-1.01 in every library. `q:36+` is 70-98 % of the *bases* but 1.4-17 % of the budget, and that is where 0.77-1.30 sits. So the
+  design is accurate where the errors are and out by up to 30 % where the bases are. It still matters -- a generator emits those bases -- but it is not
+  the rate that is wrong.
+- **No other anchor's Q curve is usable.** Each fit's shape spread over the Q groups: the stop fit 1.07-1.73, the both-anchor fit 1.08-4.56, the overlap
+  anchor 1.50-32.1, collapsing to 0.04-0.08 at `q:36+`. The overlap anchor barely sees a high-Q error at all, which also explains its op mix (above): if
+  a disagreeing pair is settled by quality, an error in a high-Q base against a correct low-Q one is blamed on the wrong mate, so high-Q errors go
+  missing and low-Q ones are invented. Taking the shape from it, as `--mix overlap` takes the op mix, is dead for the same reason.
+- **The anchor's own numbers say the curve is wrong, without a genome** (`efficiency`, reported every run, `tilt` in the verdict table). Whether an error
+  is detected as a stop is a question about its codon, not about the base's Q, so the stops the anchor holds per error the model predicts should be flat
+  across the Q groups. It is not: it tilts up by 6 to 51 % from `q:0+` to `q:36+`. That is a genome-free tell, and it carries to P3.
+- **It is a diagnostic and not a correction.** The tilt does not predict the sign of the residual against truth (1.51 against a truth 0.96; 1.06 against
+  0.87; 0.90 against 1.30), so nothing may be divided by it.
+- **A cause the fit does not model**, with the right sign and roughly the right size, not yet a measured fact: at 3 to 9 % a base the lowest Q group puts
+  two errors in a codon often, and three sometimes, and a codon yields at most one stop whatever it carries. Stops per error must then fall where the
+  rate is highest, which is the tilt's direction. Testing it means changing how the stop fit accounts for a codon, not the prototype, so it waits on the
+  measurement below: if a shape the design already offers fixes the tail, none of that work is needed.
+- **What P2b never ran.** The design fixes `--shape stops`, so `relative` and `additive` -- the within-locus contrast, which the design offers for
+  exactly this reason, being "better in the small high-Q cells" -- have never been judged on these libraries. `--compare` now scores all three shapes as
+  well as all four mixes on the one table load, so one rerun of REDESIGN settles both. The tables are not in the results brought back, so neither this
+  nor `--mix raked` is measured yet.
 
 **What the mix's bias is not.** On its own sites the locus label's Ti/Tv matches genome truth to within 1-4 % in six of seven libraries, and the one
 18 % outlier is SRR11558947, which passes. A stricter consensus does not move it (`others` 4, `flank` 18: unchanged). So the label is not biased and

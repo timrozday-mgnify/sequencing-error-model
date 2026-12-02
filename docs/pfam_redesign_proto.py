@@ -229,6 +229,29 @@ def predict(
     return out
 
 
+SHAPES = ("stops", "relative", "additive")
+
+
+def efficiency(score: dict[str, Any], spec: str = "stops") -> dict[str, float]:
+    """Per Q group, the stop anchor's own stops over the model's errors, each as a share of its total.
+
+    Detecting an error as a stop asks whether its codon was one substitution from `TAA`, `TAG` or `TGA`, which is a
+    question about the codon and not about the base's Q. So a model whose Q curve is right makes this flat, and a
+    tilt in it is the Q curve bending the wrong way -- measured without a genome, so it carries to P3.
+
+    On P2b's libraries it tilts up by 6 to 51 % from `q:0+` to `q:36+`, so the curve is wrong, but the tilt does not
+    predict the sign of the error against truth and so is a diagnostic rather than a correction. The likely cause is
+    one the fit does not model: the lowest Q group errs at 3 to 9 % a base, where a codon often carries two errors or
+    three and still yields at most one stop, so stops per error must fall where the rate is highest.
+    """
+    c = score["cells"]
+    q = [name for name in schemes_names() if name.startswith("q:") and name in c and c[name]["stops"]]
+    stops, errors = sum(c[k]["stops"] for k in q), sum(c[k]["predicted"].get(spec, 0.0) for k in q)
+    if not (stops and errors):
+        return {}
+    return {k: (c[k]["stops"] / stops) / (c[k]["predicted"][spec] / errors) for k in q if c[k]["predicted"].get(spec)}
+
+
 def shown(x: float) -> float | None:
     """NaN out of anything written as JSON: `NaN` is not JSON and a reader of it is a trap (as the screen's gate is)."""
     return x if x == x else None
@@ -283,9 +306,9 @@ def verdict(paths: list[Path], needed: int = 5, out: Path | None = None) -> dict
         "",
         f"{n} of {len(runs)} libraries pass ({failed} failed); {needed} are needed.",
         "",
-        "| library | passed | mix | gap | ten-op total | A>G | T>C | outside | both-anchor fit passed |"
+        "| library | passed | mix | gap | tilt | ten-op total | A>G | T>C | outside | both-anchor fit passed |"
         " stops alone passed |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for name, r in sorted(runs.items()):
         by = {c["check"]: c for c in r["redesign"]["checks"]}
@@ -295,9 +318,12 @@ def verdict(paths: list[Path], needed: int = 5, out: Path | None = None) -> dict
 
         outside = ", ".join(c["check"] for c in r["redesign"]["checks"] if c["result"] == "outside") or "-"
         measured = r.get("gap")
-        shown = f"{measured:.2f}" if isinstance(measured, float) and measured == measured else "-"
+        gap_shown = f"{measured:.2f}" if isinstance(measured, float) and measured == measured else "-"
+        # tilt: the stop detection efficiency's spread over the Q groups, which is flat only if the Q curve is right
+        eff = [v for v in (r.get("efficiency") or {}).values() if v]
+        tilt = f"{max(eff) / min(eff):.2f}" if len(eff) > 1 else "-"
         lines.append(
-            f"| {name} | {r['redesign']['passed']} | {r.get('mix', 'locus')} | {shown} | {cell('total')} "
+            f"| {name} | {r['redesign']['passed']} | {r.get('mix', 'locus')} | {gap_shown} | {tilt} | {cell('total')} "
             f"| {cell('op:A>G')} | {cell('op:T>C')} | {outside} | {r['both']['passed']} | {r['stops']['passed']} |"
         )
     if out:
@@ -330,8 +356,11 @@ def main() -> None:
     table, every = load(a.table, a.max_rows)
     share = error_share(json.loads(a.locus.read_text())) if a.locus else None
     predicted = predict(score, table, a.shape, share, a.mix)
-    # every mix on the one table load, which is what costs here: the comparison is a run, not four runs
+    # every mix and every shape on the one table load, which is what costs here: the comparison is a run, not seven.
+    # Mix and shape are independent -- mix moves the op cells, shape the Q, position and mate ones -- so they are
+    # varied one at a time rather than over all twenty-one pairs.
     others = {name: predict(score, table, a.shape, share, name) for name in MIX if a.compare and name != a.mix}
+    shapes = {name: predict(score, table, name, share, a.mix) for name in SHAPES if a.compare and name != a.shape}
     del table
     out = {
         "predicted": predicted,
@@ -339,6 +368,7 @@ def main() -> None:
         "shape": a.shape,
         "mix": a.mix,
         "gap": shown(predicted["gap"]),
+        "efficiency": efficiency(score),  # the Q curve's own tell, read without the genome
         "loci_every": every,
         "error_share": share,
     }
@@ -352,6 +382,16 @@ def main() -> None:
             "passed": judged["passed"],
             "gap": shown(other["gap"]),
             **{op: seen[f"op:{op}"]["ratio"] for op in pfam_truth.UNIDENTIFIED_BY_STOPS if f"op:{op}" in seen},
+        }
+    # the shapes the design offers but P2b never ran, since its default is `stops`: judged here on the same libraries
+    for name, other in ({a.shape: predicted} | shapes).items() if a.compare else {}.items():
+        judged = judge(score, other)
+        seen = {c["check"]: c for c in judged["checks"]}
+        cells_q = [k for k in seen if k.startswith(("q:", "position:", "mate:"))]
+        out.setdefault("shapes", {})[name] = {
+            "passed": judged["passed"],
+            "worst": max((abs(seen[k]["ratio"] - 1) for k in cells_q if "ratio" in seen[k]), default=None),
+            **{k: seen[k]["ratio"] for k in sorted(cells_q) if "ratio" in seen[k]},
         }
     by = {s: {c["check"]: c for c in out[s]["checks"]} for s in ("both", "stops", "redesign")}
     print(f"passed: both {out['both']['passed']}, stops {out['stops']['passed']}, redesign {out['redesign']['passed']}")

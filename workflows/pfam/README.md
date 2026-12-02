@@ -131,10 +131,15 @@ rsync -av --exclude keep/ $HPC:$RUNS/p2/results/ results-pfam-p2/
 their data. `--p2b` adds three steps, CELLS (a per-base locus table from the reads and hits), REDESIGN (the stop fit's level and shape with the locus
 mixture's op mix, checked against the genomes) and VERDICT_P2B, and runs no standard additions. The scripts are `docs/` prototypes, staged into each task.
 
-P2b ran and was a no-go; §7 records the result and why. REDESIGN's op mix is measured on the sites where a locus consensus forms and applied to all of
-them, which over-states transitions, so `--mix` chooses a treatment: `locus` (the default, P2b as it ran), `gap`, `raked` or `overlap`. Every run also
-reports all four and the measured gap, on the one table load, so a rerun is not needed to compare them. None is validated -- all were chosen on P2b's
-own libraries -- so change the default only against libraries that did not choose it.
+P2b ran and was a no-go; §7 records the result and why. Two things were wrong, and `--compare` (on by default in the workflow) scores every treatment
+of both on the one table load, so comparing them is a rerun of REDESIGN and not of the pipeline:
+
+- the op mix is measured where a locus consensus forms and applied everywhere, which over-states transitions. `--mix`: `locus` (the default, P2b as it
+  ran), `gap`, `raked` or `overlap`. The measured gap is reported whatever the mix, as `gap` per library and `tilt`'s neighbour in the verdict table;
+- the Q curve's high-Q tail, where most bases but few errors are. `--shape`: `stops` (the default), `relative` or `additive`. `efficiency` and the
+  verdict's `tilt` column read the curve's error off the anchor alone, with no genome, so they work on P3's libraries too.
+
+None of the treatments is validated -- all were chosen on P2b's own libraries -- so change a default only against libraries that did not choose it.
 
 1. The K-12 genome (the isolate's truth), once:
 
