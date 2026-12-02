@@ -159,6 +159,16 @@ for `q:0+`. Re-running it with enough reads to fill the Q bins is the measuremen
 valuable claim in this document from arithmetic into a result, and it needs no new sequencing — only more families
 than the 40 the original slice covered.
 
+### 5.5 Split each library's errors into per-read and per-molecule, by Q
+
+§12.2 rests on one library from Phase 5. The P2b libraries are paired and scored against genomes, so the same split
+can be had for seven more: for each mismatch against the genome, whether the other mate covers the site and
+whether it shows the same change. Concordant is per-molecule (or real), discordant is per-read. By Q group, that
+gives each library its own floor `e_mol`, and with read orientation and fragment position alongside, the first
+measured signatures for this project rather than literature ones. It needs a column added to `pfam_truth`'s scoring
+and a rerun of SCORE, about 45 minutes a library. It is the measurement that decides whether §12's floor is
+general, and it also tests §11.1's candidate cause for the high-Q tail.
+
 ---
 
 ## 6. Traps, all of them measured
@@ -185,7 +195,16 @@ Both of §1's headline figures come from a rehearsal with no strain variation. T
 real library. The gap between 98 % and 38 % is the entire dynamic range of the problem, and neither end has been
 measured on the data a tool would run on.
 
-### 6.4 Requiring clean flanks is a selection on error
+### 6.4 Counting reads where the evidence is molecules
+
+Two mates of one pair, or a family of PCR duplicates, are one observation of a molecule. Per-read errors are
+independent across them; per-molecule errors are not, and at Q36 they are 65-74 % of all errors (§12.2). A caller
+that counts reads turns one damaged or misamplified molecule into a well-supported variant, and does it most
+confidently at exactly the high Q where it most trusts the evidence. This is the standard origin of false
+low-frequency variants, and the locus grouping does not protect against it: identical flanks group duplicates and
+independent molecules alike.
+
+### 6.5 Requiring clean flanks is a selection on error
 
 Errors cluster, so demanding identical flanks drops the reads that carry them: −2 % of reads at 12 bases and −5 %
 at 18 on simulated data, roughly even across Q. Real reads may be worse, and the effect is a downward bias on any
@@ -226,6 +245,17 @@ measured per Q group in the library at hand; no code path converts a Phred value
 [PLAN.md](PLAN.md) §1's standing rule, and §10 shows what obeying it buys rather than costs -- the nominal Q is
 wrong by 2.7 to 7.9× between libraries in the same bin, in both directions. *Reversed by:* nothing; this one is
 not up for revision.
+
+**2026-12-02 — error is modelled as two components, one indexed by Q and one that never sees Q.** `e_read` (per
+read, Q-indexed, independent between mates and duplicates) and `e_mol` (per molecule, Q-blind, shared by mates and
+duplicates, carrying the prep signatures). *Why:* a molecule's changes are read correctly by the sequencer, so Q is
+blind to them, and Phase 5's data fits a flat component of about 2e-4 per base that is 65-74 % of all errors at Q36
+(§12.2). *Reversed by:* §5.5 finding no floor -- concordant mismatches at the noise level in the P2b libraries --
+in which case one Q-indexed table suffices and §12 is a footnote.
+
+**2026-12-02 — the unit of evidence is the molecule, not the read.** *Why:* the per-molecule component is not
+independent between reads, and counting reads is the standard way to call a damaged molecule a variant (§6.4).
+*Reversed by:* nothing; it is the conservative choice and costs only the duplicate detection.
 
 **2026-12-02 — the high-Q tail is unparked for this tool, though it stays parked for the error model.** *Why:* the
 parking argument was that the top Q group holds most of the bases but little of the error budget. A caller divides
@@ -358,6 +388,10 @@ Treat the table as illustrative: it multiplies a biology prior from 212 reads ov
 seven libraries, and every number in it should move once §5.1 and a Q-stratified version of §5.4 are run. The
 structure is sound; the digits are not yet.
 
+These rates were measured against genomes, so they already include errors the sample carried in before
+sequencing; what they cannot do is combine reads correctly, since a second read from the same molecule is not
+independent confirmation. §12 is the correction, and it matters most at the top of the Q range.
+
 It also makes depth a continuum rather than a cutoff. Callers use hard depth thresholds largely because they have
 no calibrated per-observation error rate; with one, two reads at `q:36+` and six at `q:20+` are just different
 likelihoods, and the tool can report a posterior at every depth instead of refusing below one.
@@ -374,3 +408,129 @@ How much it costs, on the table above: the residual is 0.77-1.30, so the `q:36+`
 which is what a rarer variant class looks like, the same residual turns 45 % into 39-52 %, and that straddles any
 decision boundary you would want to put there. So: fine for ordering candidates, not yet fine for a calibrated
 probability, and the fix is worth more here than it was to the error model.
+
+**A candidate cause, from §12 -- suggestive, not established.** If each library has a Q-blind floor of its own, the
+error rate should stop falling at the top of the Q range by an amount that differs between libraries, and a Q curve
+fitted to the stops may not follow it. The fall from `q:30+` to `q:36+` does vary a great deal, and the two
+libraries where it flattens most are the two most under-predicted:
+
+| library | `q:30+` / `q:36+` rate | `q:36+` residual |
+|---|---|---|
+| SRR15702472 | 1.78 | 0.77 |
+| SRR16925273 | 2.46 | 0.87 |
+| SRR33795049 | 4.22 | 1.30 |
+| SRR11558947 | 10.74 | 0.96 |
+
+Monotone for three of four; the isolate, prepared and sequenced differently, breaks it. Four points, one exception,
+and the Q values that fall in each bin differ by instrument, which alone can change the ratio. §5.5 is the test
+that would separate a floor from a binning effect.
+
+---
+
+## 12. Two error processes: what Q can see and what it cannot
+
+§10 and §11 treat error as one process indexed by Q. It is at least two, and they need different handling, because
+**anything a molecule carries into the sequencer is read correctly by the sequencer, so its Q says nothing about
+it.** A deaminated cytosine, an oxidised guanine, a polymerase misincorporation in an early PCR cycle -- the
+instrument reads the changed base cleanly and assigns it a confident Q. Q measures how well a base was read, not
+whether the molecule was right.
+
+### 12.1 The two axes
+
+Two properties sort every error, and they are not the same split:
+
+| | Q informs it | Q blind to it |
+|---|---|---|
+| **per read** -- independent between the two mates and between duplicates | ordinary sequencing error | systematic sequencing artefacts: context-specific errors, and the dark-cycle poly-G this project met in ERR16012166, which two-colour chemistry reads as a *confident* G |
+| **per molecule** -- shared by both mates of a pair, and by every PCR duplicate | essentially empty, which is the point: a molecule-level change looks like a correct read | **sample-prep errors**: PCR misincorporation, oxidative and deamination damage, end-repair artefacts; plus cluster-level errors made before bridge amplification |
+
+So "with Q" and "without Q" is the right instinct, and the second axis is what makes it tractable: per-molecule
+errors are Q-blind but they are **not independent between reads**, and that is their main handle.
+
+### 12.2 How big the Q-blind part is, measured
+
+Phase 5 of the reference plan compared `reference` with `pe-overlap` on the same reads. `pe-overlap` labels an error
+only where the two mates disagree, so a per-molecule error, being on both, cancels; `reference` sees both kinds. The
+difference is the per-molecule component plus reference differences -- and on short inserts it fits **a flat,
+Q-independent component of about 0.02 percentage points (2e-4 per base) added to the overlap's Q-dependent rate**:
+
+| reported Q | `pe-overlap` + 0.02 pp | `reference` | share of all errors that both mates carry |
+|---|---|---|---|
+| 14 | 5.04 / 5.71 % | 4.99 / 5.64 % | ~0 % |
+| 27 | 0.194 / 0.253 % | 0.202 / 0.256 % | 9-14 % |
+| 32 | 0.073 / 0.063 % | 0.069 / 0.069 % | 23-38 % |
+| 36 | 0.029 / 0.028 % | 0.025 / 0.031 % | **65-74 %** |
+
+(Mate 1 / mate 2. Q21 does not fit, and Phase 5 explained why: the overlap covers mostly late cycles, which are
+cleaner within that Q bin. About 0.005 pp of the excess recurs at a site, which is assembly error or minor variants
+rather than prep error, so the prep part is somewhat under 2e-4.)
+
+**At the top of the Q range, most errors are ones Q cannot see.** At Q14 the per-molecule part is noise beside a 5 %
+sequencing error; at Q36 it is two-thirds to three-quarters of everything. That inverts what §11 leaned on: Q's
+274-1013x of discrimination is discrimination *of sequencing error*, and it runs out exactly where confident calls
+live, where a floor Q cannot lower takes over.
+
+One library, one prep, one instrument. The floor is a property of the library preparation, so it will differ
+between libraries -- which is a reason to estimate it per library, not a reason to doubt it exists.
+
+### 12.3 The signatures
+
+Per-molecule errors leave marks that per-read errors do not. From the literature rather than from this project's
+measurements, except where marked:
+
+- **Shared by both mates of an overlapping pair.** The defining one, and measured (§12.2). A mismatch in one mate
+  only is a per-read error, near certainly; one in both is per-molecule error or real.
+- **Shared by PCR duplicates.** An error before or in an early PCR cycle appears in every copy descended from it,
+  at an allele fraction set by the cycle it happened in -- the classic false low-frequency variant. Differences
+  *among* duplicates of one molecule are later errors; shared ones are earlier. BEAR/DRISEE already turns
+  artifactual duplicates into an error estimate on this principle (reference plan §4).
+- **Read-orientation asymmetry.** Damage happens to one strand before adapters are ligated, so its alt reads come
+  overwhelmingly from one pair orientation (F1R2 against F2R1), where real variants and sequencing errors are
+  balanced. This is how GATK's orientation-bias filter catches it.
+- **Op and context.** Oxidative damage (8-oxoguanine, from acoustic shearing and heat): `G>T` / `C>A`, often at
+  `CCG` / `CGG`. Cytosine deamination (heat, long incubations, FFPE, ancient DNA): `C>T` / `G>A`, enriched at CpG.
+  Polymerase error: an enzyme-specific spectrum, transition-heavy for non-proofreading polymerases. The code already
+  keeps the `G>T` against `C>A` asymmetry in the locus labels for this reason (`error_share`'s docstring).
+- **Position in the fragment, not in the read.** Damage and end-repair artefacts concentrate near fragment ends,
+  where single-stranded overhangs were filled; sequencing error follows read cycle. With paired reads the two
+  positions separate, which is a test the cells table could carry.
+
+### 12.4 The model
+
+Two components, estimated separately, combined per observation:
+
+    P(read shows a change) ~= e_mol(op, context, fragment position, orientation; library)
+                             + e_read(op, context, Q, cycle, mate; library)
+
+- **`e_read`** is the Q-indexed table of §10, measured from per-read evidence. `pe-overlap` is the clean estimator of
+  it, because mate concordance strips `e_mol` out -- which makes the overlap mode's well-known blind spot a feature
+  here: it is a pure measurement of one component.
+- **`e_mol`** carries no Q at all, which is the project's rule satisfied by construction rather than by care. It is
+  estimated from `reference` minus `pe-overlap` on shared support (Phase 5's method), or reference-free from the mate
+  concordance of overlapping pairs inside Pfam hits, and it is where the signatures above enter as covariates.
+
+### 12.5 What it changes in the caller
+
+**Count molecules, not reads.** This is the largest consequence. `e_read` is independent per read, so two reads
+showing the same change multiply its evidence. `e_mol` is not: two mates of one pair, or ten PCR duplicates, are
+**one** observation of the molecule. A caller that counts reads turns one damaged molecule into a confidently
+supported variant, and at high Q that is the dominant error (§12.2). So the unit of evidence is the molecule --
+collapse mates, collapse duplicates -- and each molecule contributes its `e_mol` once and each read its `e_read`.
+
+Duplicates must be found without a reference. Identical fragment endpoints are the usual test and need alignment; a
+reference-free stand-in is identical read-pair prefixes, and the locus grouping is **not** one -- identical 12-18 bp
+flanks group independent molecules from the same strain as readily as duplicates.
+
+**Mate concordance splits the null.** In an overlapping pair, a change in one mate only is `e_read` and can be
+discounted almost entirely; a change in both leaves `P(real) = biology / (biology + e_mol)`, where Q has nothing
+left to say. Outside an overlap both components stay in the null.
+
+**§11's single-read table is not wrong, but it is incomplete.** Its rates were measured against genomes, so they
+include both components -- the 77 % at `q:36+` already pays for prep error in one read. What it cannot do is
+combine reads: it would treat a second read from the same molecule as independent confirmation. And it cannot tell
+a library with a high prep floor from one with a low one at the same Q. §12.2 suggests the floor dominates at high
+Q, so that is the regime where the distinction matters most.
+
+**Orientation bias is a per-library diagnostic before it is a per-call feature.** A library whose `G>T` alt reads
+come mostly from one orientation has oxidative damage, and that should be reported and its `G>T` calls treated
+accordingly, before any single call is scored.

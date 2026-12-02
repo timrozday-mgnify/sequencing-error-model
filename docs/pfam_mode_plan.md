@@ -91,7 +91,11 @@ than Q, position and mate. *Reversed by:* a richer cells table, for `raked` only
 worse there, no other anchor's Q curve is usable, the multi-error-codon cause was withdrawn analytically), and the
 tail holds most of the bases but little of the error budget, so it is the least costly of the mode's defects to
 leave open. *Reversed by:* a candidate appearing, or the mode becoming usable otherwise and the tail becoming the
-thing that blocks it. **Noted the same day:** for the spin-off caller of §1.4 the parking argument inverts, since
+thing that blocks it. **A candidate cause, noted the same day:** a per-library error floor that Q cannot see
+(errors the sample carried in before sequencing), which would stop the rate falling at the top of the Q range by a
+library-specific amount. The two libraries where `q:30+` to `q:36+` flattens most (1.78x, 2.46x) are the two most
+under-predicted (0.77, 0.87); three of four are monotone, the isolate breaks it, and instrument Q binning confounds
+it ([pfam_snv_calling.md](pfam_snv_calling.md) §11.1, §12; the test is its §5.5). **Also noted:** for the spin-off caller of §1.4 the parking argument inverts, since
 every confident low-depth call divides by the high-Q error rate -- so if that tool is built, this becomes its first
 problem rather than its last ([pfam_snv_calling.md](pfam_snv_calling.md) §11.1).
 
