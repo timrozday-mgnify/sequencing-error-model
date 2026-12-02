@@ -113,6 +113,20 @@ Ordered by what a cheap answer would unblock.
 2. **What does the op mix's site selection act through?** Not Q, read position or mate -- raking on those moves
    nothing. So it is sequence context, coverage, or locus identity, and one candidate covariate added to the cells
    table would test it. A cause here would replace `gap`'s measurement of the bias with a model of it.
+
+   **The best candidate covariate is the profile's own emission distribution**, and it is free: kfpfam already
+   computes the match, so every column carries `p(residue | column)` over the family's whole alignment. The ratio
+   `log p(observed | c) / p(consensus | c)` is a per-column prior on whether a disagreement is a residue the family
+   tolerates, and it is independent of Q, position and mate by construction -- which is exactly what the three
+   margins that failed are not. It speaks only to missense changes (a synonymous one has the same residue, so the
+   ratio is 1; a nonsense one the profile scores near zero anyway, which only restates the stop anchor), and that
+   is a fair match to the defect: the transition excess is concentrated in the ops real variation favours.
+   Cheap test, no new runs: bin the existing locus disagreements that have truth by that ratio and see whether the
+   biology fraction rises with it. Flat bins kill it. Caveat the result will need: Pfam emissions describe what the
+   family tolerates over its whole divergence, not what this clade tolerates now, so a residue rare in the family
+   can be fixed in a strain and the prior is biased toward calling clade-specific variants error -- the same
+   direction as every other bias in this mode. [pfam_snv_calling.md](pfam_snv_calling.md) §9 has it in full, since
+   it matters more for a caller than for the error model.
 3. **Real libraries, for plausibility rather than accuracy** (no genomes, so no truth): the three biome runs long
    enough (freshwater 145 bp, human gut 112, marine 151), the two 250 bp runs (DRR160704 soil, DRR092732 deep sea),
    and ERR10889147, each 5 M pairs by stride (`observations.subset`; file order is biased). Soil ERR5866877 (75 bp)
@@ -130,7 +144,17 @@ Ordered by what a cheap answer would unblock.
    user guide, and a repeat of the novelty search. No exporter work: exporters read a spec, and this adds a source, not
    a component.
 
-### 1.4 The two things that worked
+### 1.4 A spin-off this mode's negatives point at
+
+The column-consensus result of §12 — that a consensus per Pfam column does not identify the error, because a rare
+allele one change from a common one is nearly always another genome — is a variant caller's positive. The same
+pileup read at two resolutions gives a caller both its signal and its null, and a reading frame makes the effect
+spectrum a reference-free false-discovery estimate, which no genomic caller has.
+[pfam_snv_calling.md](pfam_snv_calling.md) collects what is already measured and what the cheap first test is. It
+is **out of this project's scope** (PLAN.md §1 puts variant calling outside it), so it is a separate tool and not
+a direction of this mode; it is recorded because the measurements it rests on are here.
+
+### 1.5 The two things that worked
 
 Worth keeping in view, because both were cheap and both paid:
 

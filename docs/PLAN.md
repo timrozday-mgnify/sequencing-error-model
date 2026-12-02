@@ -159,9 +159,11 @@ importance.
 
 2. **What does the `pfam` op mix's site selection act through?** Not Q, read position or mate — raking on those
    moves nothing (§6, 2026-12-02). So it acts through something the cells do not hold: sequence context, coverage,
-   or locus identity. *Next:* add one candidate covariate to the cells table and rake again. *Settled if* some
-   margin removes the transition bias at its source; the `gap` correction measures the bias instead of modelling
-   it and works, but nothing explains it yet.
+   or locus identity. *Next:* the Pfam profile's own emission distribution, which is free, is per-column, and is
+   independent of all three margins that failed — bin the existing locus disagreements by its log-odds and see
+   whether the biology fraction tracks it (`pfam_mode_plan.md` §1.3 item 2). *Settled if* some margin removes the
+   transition bias at its source; the `gap` correction measures the bias instead of modelling it and works, but
+   nothing explains it yet.
 
 3. **The `pfam` high-Q tail.** No candidate fix is in hand: the contrast shapes are worse there, no other anchor's
    Q curve is usable, and the multi-error-codon cause was withdrawn analytically (§6, 2026-12-02). *Next:* nothing
@@ -281,6 +283,9 @@ from error (8). The `kmer` default-mode findings that drove the 2026-10-13 decis
   architecture (§7), mode capability matrix (§8), landscape and prior art (§4), testing strategy (§10). Phase
   structure retired; findings intact.
 - [pfam_mode_plan.md](pfam_mode_plan.md) — the coding-structure evidence mode in full.
+- [pfam_snv_calling.md](pfam_snv_calling.md) — **out of scope** (§1), kept as a pointer: what the `pfam` mode's
+  measurements imply for calling SNVs from a Pfam-profile pileup, which several of its negative results support
+  rather than block. A spin-off tool for kfpfam/kap or its own repository, not a deliverable here.
 - [pe_overlap.md](pe_overlap.md) — the overlap mode.
 - [skiver_paper.md](skiver_paper.md), [skiver_paper_review.md](skiver_paper_review.md) — what skiver does and where
   it is weak.
