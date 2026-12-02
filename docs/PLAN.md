@@ -54,10 +54,25 @@ questions with, for each, what would settle it and what the next measurement is.
 closes off a direction over one that confirms a direction — a negative result that retires an approach is worth
 more than another number supporting one, because it is what stops the work sprawling.
 
-**Before you measure, write down what would change your mind.** This is the one thing the retired exit criteria
-were genuinely protecting and it survives in lighter form: say beforehand what result would make you abandon the
-idea, and record it in §5 with the date. Not a pass bar for a deliverable — a guard against deciding after the
-fact that whatever happened was what you expected. The §6 entry for 2026-12-02 is what happens without it.
+**Develop on samples you have seen; trust a fix only on samples that had no part in making it.** This is how the
+work will actually go, and the structure should expect it rather than fight it: a shortcoming turns up on some
+samples, a fix is developed by staring at exactly those samples, the fix is then tried on fresh ones, which turn
+up a different shortcoming, and so on. Several rounds. The tool is ready not when a bar is cleared but when a
+round of fresh samples stops turning up defects worth fixing.
+
+Two things follow, and they are the whole discipline:
+
+- **Keep a ledger of which samples are spent.** A sample used to find or tune a fix cannot also judge it. Record,
+  per mode, which datasets have been looked at and which are held unseen — `pfam_mode_plan.md` §1.1 is the
+  pattern. Then spend the unseen pool deliberately, a few samples a round, rather than discovering late that
+  everything with usable truth has already been used for development.
+- **Choose the fresh set before looking at it.** Not a pre-committed pass bar — those were the exit criteria and
+  they are gone — but the set itself, and what it would take to say the fix held. Writing down "this is the round
+  that judges `gap`" beforehand is cheap; deciding afterwards which libraries counted is not honest.
+
+A fix's status is therefore not pass or fail but **developed on X, survived Y** — and until there is a Y, say so
+plainly. The §6 entry for 2026-12-02 is what it looks like when a correction reaches a bar on the samples that
+chose it: not a result, just a measurement waiting for data it has not seen.
 
 **When something is measured, record it in §6** with the date, the numbers, and what it changed. When something is
 decided, record it in §5 with the reasoning and what would reverse it. Both logs are append-only: a later entry
@@ -170,6 +185,12 @@ importance.
    real data — isolates, spike-ins, amplicon mocks. The step to a real community is the one that has not been
    taken, and §3.3 is why it is being approached carefully.
 
+9. **What unseen data does each mode still have?** Only `pfam` has a ledger (`pfam_mode_plan.md` §1.1), and
+   writing it revealed that all fourteen of its truth-bearing libraries are spent. `pe-overlap`, `reference` and
+   `kmer` have no such accounting, and some of their datasets have been looked at repeatedly across the phases
+   recorded in the reference plan. *Next:* one table per mode, naming what has been used and what is held.
+   *Settled if* each mode can name a fresh set before its next round, rather than after.
+
 ---
 
 ## 5. Decisions
@@ -179,13 +200,14 @@ Append-only. Each says what was decided, why, and what would reverse it.
 **2026-12-02 — the `pfam` mode's defaults stay as they ran, though a correction clears the old bar.** The `gap`
 correction takes five of seven libraries where the shipped default takes three, which was the retired rule's go
 bar. It does not change the default and is not read as a go. *Why:* it was chosen after seeing those libraries'
-results, so clearing their bar is what overfitting looks like rather than evidence. *Reversed by:* libraries that
-did not choose the correction, with the correction written down beforehand.
+results, so clearing their bar is what overfitting looks like rather than evidence. *Reversed by:* a round on libraries
+that had no part in choosing it, with that set named before it is looked at.
 
 **2026-12-02 — this plan replaces the phase-and-exit structure.** *Why:* the exit criteria were set before the
-measurements that would decide them, and in a research project that mostly produced criteria that were either
-already met or quietly unmeetable, plus an ordering that made unrelated work wait on a gate. The useful part of
-pre-registration — writing down what would change your mind before looking — is kept in §2 and §5 instead.
+measurements that would decide them, and in a research project that mostly produced criteria either already met or
+quietly unmeetable, plus an ordering that made unrelated work wait on a gate. What replaces them is not a lighter
+set of bars but a rolling loop (§2): find a defect on samples you have, fix it there, then try the fix on samples
+you have not. Expect several rounds, and track which samples each round spends, because that pool is the limit.
 *Reversed by:* finding that the logs here drift out of date in a way the phase markers did not, in which case the
 problem was discipline and not structure.
 
@@ -235,9 +257,10 @@ Seven libraries, each judged against its genome. Detail and tables in
   on `p` at all. The effect enters an order later, pulls both ways, and bounds near 9 % against tilts measured to
   1.49. No change to the stop fit's codon accounting is warranted.
 - **What this cost, and the lesson.** Three of the four candidate fixes were closed by measurement and one by
-  arithmetic — a good day's work, but the correction that survived reached the pre-registered bar on the libraries
-  that chose it, which is exactly the trap pre-registration exists for. Written down beforehand, it would have
-  been a clean negative. Hence §2's rule and the §5 entry.
+  arithmetic — a good day's work. But the one that survived reached the bar on the libraries that chose it, which
+  makes it *developed*, not validated, and the fourteen libraries with truth that this mode has are now all spent
+  on development. The lesson is not that the correction is wrong; it is that there was no ledger, so nobody
+  noticed the unseen pool emptying. Hence §2's two rules and `pfam_mode_plan.md` §1.1.
 - **One library was excluded before any of this**, and that part worked: `ERR16012166` is 56.6 % dark-cycle
   poly-G artefact against 0.0 % for the other six, and the `stopless` screen written to catch it admitted its
   replacement at 0.013 %, the cleanest of the set. A screen written before the data is the structure doing its
