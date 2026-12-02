@@ -191,6 +191,45 @@ None of the treatments is validated -- all were chosen on P2b's own libraries --
    cd $RUNS/p2b/results && tar czf $RUNS/p2b/results-pfam-p2b.tar.gz verdict* p2b score locus fits screen
    ```
 
+### Re-measuring the treatments on tables already built
+
+P2b's measurements of `--mix raked` and of the `relative` and `additive` shapes are the only ones outstanding, and they need
+the `pfam_p2_cells` tables, which CELLS writes into the work directory and never publishes. Rebuilding them is the whole cost
+of P2b's tail, so reuse them: `--tables <dir>` takes `<run>.cells.npz` from a directory in place of running CELLS, and only
+REDESIGN and VERDICT_P2B run -- minutes on one node, not hours on seven.
+
+1. Collect the tables the finished run left, as symlinks (they are large, and `work/` is still there):
+
+   ```bash
+   mkdir -p $RUNS/p2b/tables && cd $RUNS/p2b && find work -name '*.cells.npz' | sort | while read -r f; do ln -sf "$PWD/$f" "tables/$(basename "$f")"; done && ls -l tables | head
+   ```
+
+   Seven links, one per library. A library whose CELLS was retried has the file under two work directories and the last wins;
+   either is that task's own output. If a link is missing, that library's CELLS output was cleaned and only it needs rebuilding
+   (leave `--tables` off for a run restricted to it with `--only <run>`).
+
+2. Run the comparison. `--compare` is already on, so one run scores all four mixes and all three shapes per library:
+
+   ```bash
+   cd $RUNS/p2b && sbatch $REPO/workflows/pfam/run.sh -c $REPO/workflows/pfam/resources.config        --runs $REPO/workflows/pfam/runs_p2b.csv --p2b --tables $RUNS/p2b/tables --outdir results_mix
+   ```
+
+   A separate `--outdir` so the published no-go stays as it was. `relative` and `additive` each run the within-locus contrast
+   over the table, so REDESIGN costs a few times what it did -- three predictions where there was one, plus three more for the
+   mixes. It keeps the `locus` label, which `resources.config` raises to 96 GB, and the contrast holds one table at a time; if
+   it is killed for memory, raise that label rather than dropping a treatment, since the point of the run is to compare them.
+
+3. Bring back the comparison alone -- `mixes` and `shapes` in each `<run>.redesign.json` carry every treatment's ratios, and
+   `efficiency` the genome-free tilt:
+
+   ```bash
+   cd $RUNS/p2b/results_mix && tar czf $RUNS/p2b/compare-pfam-p2b.tar.gz verdict_p2b.* p2b
+   ```
+
+Note for later edits: each P2b step is now staged only the prototypes it imports, so changing `pfam_redesign_proto.py` no
+longer invalidates CELLS. That protects every run after this one; it cannot protect tables built before the split, which is
+what step 1 is for.
+
 ## On a laptop
 
 ```bash

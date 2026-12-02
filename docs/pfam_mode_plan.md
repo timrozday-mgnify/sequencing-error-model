@@ -524,10 +524,32 @@ the seven, and all seven searches ran at the measured block rate, so the run its
   across the Q groups. It is not: it tilts up by 6 to 51 % from `q:0+` to `q:36+`. That is a genome-free tell, and it carries to P3.
 - **It is a diagnostic and not a correction.** The tilt does not predict the sign of the residual against truth (1.51 against a truth 0.96; 1.06 against
   0.87; 0.90 against 1.30), so nothing may be divided by it.
-- **A cause the fit does not model**, with the right sign and roughly the right size, not yet a measured fact: at 3 to 9 % a base the lowest Q group puts
-  two errors in a codon often, and three sometimes, and a codon yields at most one stop whatever it carries. Stops per error must then fall where the
-  rate is highest, which is the tilt's direction. Testing it means changing how the stop fit accounts for a codon, not the prototype, so it waits on the
-  measurement below: if a shape the design already offers fixes the tail, none of that work is needed.
+- **The multi-error-codon cause, withdrawn (same day, analytically).** It was the wrong size by construction, and the argument needs no run. Stops per
+  codon is sum over error patterns of P(pattern) times whether the read codon is a stop; to leading order that is `p` times the number of single
+  substitutions of the codon that make a stop, and errors per codon is `3p`, so their ratio is a property of the codon and carries **no dependence on
+  `p` at all**. Multi-error effects enter one order of `p` later and pull both ways -- a second error can destroy the stop the first made, but it also
+  opens paths to stops from codons two substitutions away -- so at 9 % a base they bound the tilt near 9 % with no settled sign, against detection tilts
+  measured up to 1.49. It is a minor term, not the cause, and no change to the stop fit's codon accounting is warranted on this evidence.
+- **The decomposition that replaces it**, from `stops` and truth's `observed` in the same cells, so no model enters: `detection` is the anchor's stops
+  per *true* error, and `curve` is the model's errors per true error (the residual itself).
+
+  | library | detection `q:0+` -> `q:36+` | tilt | curve `q:0+` -> `q:36+` |
+  |---|---|---|---|
+  | SRR11558947 | 0.97, 1.11, 1.23, 1.44 | 1.49 | 1.01, 0.94, 0.97, 0.96 |
+  | SRR15702472 | 1.00, 1.00, 1.00, 0.95 | 1.05 | 1.01, 1.16, 1.02, 0.77 |
+  | SRR16925273 | 1.01, 0.92, 0.98, 0.92 | 1.09 | 1.01, 1.01, 0.99, 0.87 |
+  | SRR32316197 | 0.95, 0.97, -, 1.35 | 1.41 | 0.98, 0.99, -, 1.12 |
+  | SRR33710516 | 0.95, 0.99, -, 1.23 | 1.30 | 1.00, 1.05, -, 0.98 |
+  | SRR33795049 | 1.00, 0.99, 1.11, 1.16 | 1.17 | 0.98, 1.10, 1.17, 1.30 |
+
+  Detection is **not flat** -- it moves by 5 to 49 % across the Q groups -- so how often an error lands in a stop-forming codon really does vary with
+  the base's Q. Since being one substitution from a stop is a property of the codon, that is Q correlated with codon context in these libraries, which
+  the stop anchor's Q curve is confounded by.
+- **But the two do not line up, and that is the finding.** SRR11558947 has the largest detection tilt of the set, 1.49, and a flat curve, 0.96-1.01: the
+  fit absorbed it. SRR15702472 has the flattest detection, 1.05, and the worst curve, 0.77. So the tail's residual is not inherited anchor bias -- the
+  fit handles that where it is largest -- it is the fit's Q-by-context interaction, which is a thing the design can hold and does not everywhere. That
+  is what makes the untried shapes the right next measurement rather than any correction: the within-locus contrast conditions on the locus, so it does
+  not have to get that interaction right from the stop labels alone.
 - **What P2b never ran.** The design fixes `--shape stops`, so `relative` and `additive` -- the within-locus contrast, which the design offers for
   exactly this reason, being "better in the small high-Q cells" -- have never been judged on these libraries. `--compare` now scores all three shapes as
   well as all four mixes on the one table load, so one rerun of REDESIGN settles both. The tables are not in the results brought back, so neither this
