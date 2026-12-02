@@ -144,13 +144,20 @@ data that has strain variation in it.
 
 ### 5.3 The profile as a prior — see §9, which is the idea with the most in it
 
-### 5.4 Calling at 1× coverage, where no pileup caller can call anything
+### 5.4 Calling at 1× coverage, where no pileup caller can call anything — **stratified by Q**
 
-The one capability with no equivalent elsewhere. Where a locus has no second read, MGnify members supply an
-outside consensus: 80 % of exposed codons have a member matching every other residue of the read, and of those
-2,889 of 2,894 agree at the codon too. The five mismatches ran at 1.7 × 10⁻³ per codon (0.6–4 × 10⁻³) against
-about 0.5 × 10⁻³ expected of error, so most are novel biology — which for an error model was a dead end and for a
-caller is the signal. Measured on 212 reads over 40 families, so it is an indication and not a result.
+The one capability with no equivalent elsewhere, and §11 is the argument. Where a locus has no second read,
+MGnify members supply an outside consensus: 80 % of exposed codons have a member matching every other residue of
+the read, and of those 2,889 of 2,894 agree at the codon too. The five mismatches ran at 1.7 × 10⁻³ per codon
+(0.6–4 × 10⁻³) against about 0.5 × 10⁻³ expected of error, so about 70 % are real — which for an error model was a
+dead end and for a caller is the signal. Measured on 212 reads over 40 families, so an indication and not a result.
+
+**What makes this worth doing properly is Q.** That 70 % is an average over the whole Q range, and the measured
+per-Q rates span 274 to 1013× within a library (§10), so the honest version of this measurement splits those
+mismatches by the Q of the differing base. §11's table estimates the result at ~77 % for `q:36+` down to ~0.6 %
+for `q:0+`. Re-running it with enough reads to fill the Q bins is the measurement that would turn the single most
+valuable claim in this document from arithmetic into a result, and it needs no new sequencing — only more families
+than the 40 the original slice covered.
 
 ---
 
@@ -214,6 +221,18 @@ a deliberate scope change, which is the user's call and not a side effect of thi
 on 88/47/0 % from one library with nonsense counts in the teens, and fourteen libraries with genomes can test it
 for the cost of an afternoon. *Reversed by:* nothing cheaper appearing.
 
+**2026-12-02 — Q is a stratifier of the measured null, never a probability.** Every rate the caller uses is
+measured per Q group in the library at hand; no code path converts a Phred value into an error rate. *Why:* it is
+[PLAN.md](PLAN.md) §1's standing rule, and §10 shows what obeying it buys rather than costs -- the nominal Q is
+wrong by 2.7 to 7.9× between libraries in the same bin, in both directions. *Reversed by:* nothing; this one is
+not up for revision.
+
+**2026-12-02 — the high-Q tail is unparked for this tool, though it stays parked for the error model.** *Why:* the
+parking argument was that the top Q group holds most of the bases but little of the error budget. A caller divides
+by the high-Q error rate on every confident low-depth call, so the same residual that barely moved a library's
+error rate puts a calibrated 45 % posterior anywhere in 39-52 % (§11.1). *Reversed by:* the tool turning out to
+need only a ranking and not a probability, in which case 0.77-1.30 is tolerable.
+
 ---
 
 ## 9. The profile itself as a prior
@@ -256,3 +275,102 @@ states have no emission prior worth using.
 `log p(b | c) / p(a | c)`, and see whether the biology fraction rises monotonically with it. One pass over data
 already on disk, no new runs, and it is a clean negative if the bins come out flat. Do it on the missense
 disagreements specifically, since that is the only class it claims anything about.
+
+---
+
+## 10. Quality scores: calibrated, not trusted
+
+Q is the most informative covariate available and the project's rule does not stand in its way. The rule
+([PLAN.md](PLAN.md) §1) forbids *deriving* an error rate from Q -- no `10^(-Q/10)` anywhere -- which is close to
+what most callers do. It does not forbid conditioning on Q, which is what the error model is for: the rate is
+**measured** per Q group from truth-bearing evidence, and Q is the index into that table rather than a probability
+in its own right.
+
+The measured table, per base, from the seven libraries with genomes:
+
+| library | `q:0+` | `q:20+` | `q:30+` | `q:36+` | within-library range |
+|---|---|---|---|---|---|
+| SRR11558947 | 7.19e-02 | 4.23e-03 | 7.63e-04 | 7.10e-05 | **1013x** |
+| SRR15702472 | 3.29e-02 | 1.34e-03 | 2.14e-04 | 1.20e-04 | 274x |
+| SRR16925273 | 3.83e-02 | 1.52e-03 | 3.05e-04 | 1.24e-04 | 309x |
+| SRR23926931 | 4.64e-02 | - | 1.68e-03 | - | |
+| SRR32316197 | 6.65e-02 | 1.68e-03 | - | 1.88e-04 | 354x |
+| SRR33710516 | 8.47e-02 | 3.13e-03 | - | 9.68e-05 | 875x |
+| SRR33795049 | 8.93e-02 | 4.74e-03 | 5.55e-04 | 1.32e-04 | 676x |
+| **spread between libraries at the same Q** | **2.7x** | **3.5x** | **7.9x** | **2.7x** | |
+| what the Phred value claims | >= 1e-2 | 1e-2 .. 1e-3 | 1e-3 .. 2.5e-4 | <= 2.5e-4 | |
+
+Two things follow, and together they are the case for measuring rather than assuming:
+
+- **Q is worth 274 to 1013x of discrimination within a library.** Nothing else on offer here comes close. A
+  disagreement carried by a `q:36+` base and one carried by a `q:0+` base are different events by three orders of
+  magnitude, and that is before context.
+- **The nominal Q is wrong by 2.7 to 7.9x between libraries in the same bin**, which is exactly the factor a
+  per-library measured table recovers and a Phred assumption throws away. Mostly the claim is pessimistic -- every
+  library's `q:36+` is below the 2.5e-4 it promises -- but not always: SRR23926931's nominal `q:30+` bases err at
+  1.68e-3, worse than the Q30 claim by about 1.7x. A caller trusting Phred would be over-confident there and
+  under-confident in the other six, by different amounts.
+
+So Q enters the caller as the first stratifier of the null, not as the null. The same table is what §11 carries into
+low-depth calls.
+
+---
+
+## 11. Depth: what high coverage lends to 1x
+
+**This is the architectural reason to want an error model under the caller at all**, rather than a caller alone.
+The model is a *library-level* object -- P(error | base, Q, context, position, mate) -- estimated by pooling every
+read. Where a column is deep, the pileup carries its own evidence and the model mostly just sets the null. Where a
+column is shallow, the pileup carries nothing, and a model estimated **elsewhere in the same library** is the only
+thing that can put a number on a single observation. High depth pays for the confidence attached to low depth.
+
+The two anchors turn out to be complementary in depth, not only in which ops they see:
+
+| anchor | depth it needs | what it gives |
+|---|---|---|
+| in-frame stops | **none** -- a single read in a Pfam hit | the level, within 15 % of the ten-op total in all seven libraries, and the Q curve |
+| locus consensus | >= 3 fragments at the locus | about **15x** the labelled events, and all twelve ops |
+
+So deep loci train the model richly and the stop anchor extends it to the whole library, 1x regions included, while
+cross-checking the part the deep loci fitted. That symmetry is why this mode was interesting in the first place:
+*an error rate from reads at 1x coverage, with no assembly, no matching genome and no mate overlap.*
+
+**What a 1x call compares against**, since there is no local consensus: the profile's emission distribution (§9),
+an MGnify member matching the rest of the read (§5.4), or the family's other loci at the same column. The member
+route is the one with numbers: mismatches ran at 1.7e-3 per codon against about 0.5e-3 expected of error, so about
+**70 %** of them are real -- a confidence on a single read, with no depth anywhere near it.
+
+**Stratifying that by Q is the whole idea, and it is arithmetic on what is already measured.** Taking biology at
+about 4e-4 per base from the figure above and the median measured error rate per Q group:
+
+| the one read's base | measured error rate | P(real \| it mismatches) |
+|---|---|---|
+| `q:36+` | 1.2e-04 | **~77 %** |
+| `q:30+` | 5.6e-04 | ~42 % |
+| `q:20+` | 3.1e-03 | ~11 % |
+| `q:0+` | 6.7e-02 | **~0.6 %** |
+
+A single read's mismatch is worth 77 % at the top of the Q range and under 1 % at the bottom -- a swing of about
+130x in the posterior, from a table the library measures on itself, with no Phred assumption, no reference and no
+depth. **That is the confidence value, and it is what the error model buys that a caller cannot get alone.**
+
+Treat the table as illustrative: it multiplies a biology prior from 212 reads over 40 families by per-Q rates from
+seven libraries, and every number in it should move once §5.1 and a Q-stratified version of §5.4 are run. The
+structure is sound; the digits are not yet.
+
+It also makes depth a continuum rather than a cutoff. Callers use hard depth thresholds largely because they have
+no calibrated per-observation error rate; with one, two reads at `q:36+` and six at `q:20+` are just different
+likelihoods, and the tool can report a posterior at every depth instead of refusing below one.
+
+### 11.1 This unparks the high-Q tail
+
+[pfam_mode_plan.md](pfam_mode_plan.md) §1.2 parks the high-Q residual on the grounds that the top Q group holds
+most of the *bases* but little of the error budget, so it is the cheapest of the mode's defects to leave open. **For
+a caller that reasoning inverts.** Every confident low-depth call divides by the high-Q error rate, so the one
+defect with no candidate fix is the one this tool leans on hardest.
+
+How much it costs, on the table above: the residual is 0.77-1.30, so the `q:36+` posterior of 77 % is really
+72-81 %. Tolerable for ranking candidates. But the damage grows as the biology prior falls -- at 1e-4 per base,
+which is what a rarer variant class looks like, the same residual turns 45 % into 39-52 %, and that straddles any
+decision boundary you would want to put there. So: fine for ordering candidates, not yet fine for a calibrated
+probability, and the fix is worth more here than it was to the error model.

@@ -91,7 +91,9 @@ than Q, position and mate. *Reversed by:* a richer cells table, for `raked` only
 worse there, no other anchor's Q curve is usable, the multi-error-codon cause was withdrawn analytically), and the
 tail holds most of the bases but little of the error budget, so it is the least costly of the mode's defects to
 leave open. *Reversed by:* a candidate appearing, or the mode becoming usable otherwise and the tail becoming the
-thing that blocks it.
+thing that blocks it. **Noted the same day:** for the spin-off caller of §1.4 the parking argument inverts, since
+every confident low-depth call divides by the high-Q error rate -- so if that tool is built, this becomes its first
+problem rather than its last ([pfam_snv_calling.md](pfam_snv_calling.md) §11.1).
 
 **2026-12-01 -- ERR16012166 is excluded as unanalysable, and a human named the spare.** Measured at 56.6 %
 dark-cycle artefact before it returned any result (§7, `P2b`). *Why a human:* a library quietly dropped would move
