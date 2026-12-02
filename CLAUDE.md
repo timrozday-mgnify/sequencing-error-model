@@ -11,7 +11,10 @@ Guidance for AI agents working in this repo.
 - `docs/IMPLEMENTATION_PLAN.md` is the reference and the archive: its model formulation, feasibility, architecture and mode
   matrix are still authoritative, and the findings under its phases are the detailed record. Its phase order, exit criteria
   and status markers are retired -- don't work to them or update them.
-- Tooling is uv + ruff + mypy (strict) + pytest, and CI runs exactly `task lint` and `task test`. Run both before proposing a PR.
+- Tooling is uv + ruff + mypy (strict) + pytest, and CI runs exactly `task lint` and `task test`.
+- **Never run the full pytest suite locally** -- it takes about 7 minutes and GitHub Actions is the gate for it. Locally run only
+  `task lint` (fast) and the test files covering what you changed; a docs-only change needs no pytest at all. Read the result from
+  the PR's checks, not from a local run.
 - `main` only accepts PRs with green `lint` and `test` checks. Never push to `main` directly.
 - Prior art lives in `~/Documents/skiver` (fork of GZHoffie/skiver): `scripts/lib/context_error_models.py`, `error_application.py`, `model_selection.py` and `docs/hmm_error_model.md`. Port ideas and tests from there; don't copy its torch-pickle artifact format.
 - **Default mode must work with an unmodified, pinned skiver release.** Never make a default-mode code path depend on fork-only outputs (`skiver dump`, `windows.bin`, `fragment_id`, `read_id`).
