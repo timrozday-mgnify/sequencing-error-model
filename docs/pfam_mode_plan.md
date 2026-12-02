@@ -1,9 +1,14 @@
 # Plan: a `pfam` evidence mode (minimal reference)
 
-Status: **explored 2026-11-24; P0 and P1 done (results in §7, P1); P2 ran on HPC on 2026-11-27: no-go (1 of 7 libraries pass; §7, P2).** P0 is [pfam_proto.py](pfam_proto.py);
-P1 is [sources/pfam.py](../src/sequencing_error_model/sources/pfam.py), started before the gate closed as a user exception.
-It sits behind the §6.5.1 decision gate of [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) like the rest of
-phase 11, and is not an input to it. §3's numbers are P0's; where P1 corrects one, §7 says so.
+Status: **explored 2026-11-24; P0 and P1 done (results in §7, P1); P2 ran on HPC on 2026-11-27: no-go (1 of 7 libraries pass; §7, P2);
+P2b, the redesign, ran 2026-12-02: also a no-go (3 of 7), with both defects diagnosed and three of four candidate fixes closed (§7, P2b).**
+P0 is [pfam_proto.py](pfam_proto.py); P1 is [sources/pfam.py](../src/sequencing_error_model/sources/pfam.py). §3's numbers are P0's; where P1
+corrects one, §7 says so.
+
+> This document is the mode's full record and stays as written. Its P-stages and its pre-registered rule are the record of
+> experiments that have now run, not a live schedule: the working plan is [PLAN.md](PLAN.md), which carries this mode's
+> conclusions forward in its §3.2, §4 and §6. The one part of the rule that generalises -- writing down what would change
+> your mind before looking -- is PLAN.md §2, and 2026-12-02 is the day that earned it.
 
 **Idea.** Stack a metagenome's reads on Pfam profiles with [kfpfam](https://github.com/timrozday-mgnify/kfpfam).
 Biological variation differs from column to column; sequencing error is the same everywhere. Use that to

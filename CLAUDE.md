@@ -2,7 +2,13 @@
 
 Guidance for AI agents working in this repo.
 
-- The plan is `docs/IMPLEMENTATION_PLAN.md`. Work in its phase order and update its status markers when a phase lands.
+- The plan is `docs/PLAN.md`: purpose, where the work stands, the open questions, and append-only logs of decisions and results.
+  There are no phases to finish in order and no exit criteria. Pick the cheapest measurement that could change your mind;
+  write down beforehand what result would make you abandon the idea; record what you measured and what you decided, with dates.
+  A later entry may withdraw an earlier one and says so, but never edits it away.
+- `docs/IMPLEMENTATION_PLAN.md` is the reference and the archive: its model formulation, feasibility, architecture and mode
+  matrix are still authoritative, and the findings under its phases are the detailed record. Its phase order, exit criteria
+  and status markers are retired -- don't work to them or update them.
 - Tooling is uv + ruff + mypy (strict) + pytest, and CI runs exactly `task lint` and `task test`. Run both before proposing a PR.
 - `main` only accepts PRs with green `lint` and `test` checks. Never push to `main` directly.
 - Prior art lives in `~/Documents/skiver` (fork of GZHoffie/skiver): `scripts/lib/context_error_models.py`, `error_application.py`, `model_selection.py` and `docs/hmm_error_model.md`. Port ideas and tests from there; don't copy its torch-pickle artifact format.
