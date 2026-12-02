@@ -193,6 +193,20 @@ importance.
    recorded in the reference plan. *Next:* one table per mode, naming what has been used and what is held.
    *Settled if* each mode can name a fresh set before its next round, rather than after.
 
+10. **Should the model carry a per-molecule error component that never sees Q?** Errors the sample carries into
+    the sequencer -- PCR misincorporation, oxidative and deamination damage, end-repair artefacts -- are read
+    correctly by the instrument, so Q is blind to them; and they are shared by both mates and by PCR duplicates,
+    where sequencing errors are independent. The model has no such component and the generator never emits one
+    (reference plan §8: PCR/library errors, Generative "–"). Phase 5 already measured it without naming it as a
+    component, and it fits a flat ~2e-4 per base added to the overlap's Q-dependent rate -- **65-74 % of all errors
+    at Q36** (§6, 2026-12-02). Two consequences beyond the error model: simulated reads without it lack the main
+    source of false low-frequency variants, which matters to anyone benchmarking a caller on them; and `pe-overlap`,
+    which cancels it, becomes the clean estimator of the *other* component rather than a biased estimate of the
+    whole. *Next:* the per-read/per-molecule split by Q on the P2b libraries, which are paired and have genomes
+    (`pfam_snv_calling.md` §5.5). *Settled if* each library shows a floor of its own; then the model gets an
+    additive Q-free head with the prep signatures as covariates (op, context, read orientation, position in the
+    fragment), and the generator applies it once per fragment, to both mates.
+
 ---
 
 ## 5. Decisions
@@ -228,6 +242,28 @@ Both predate this log, are in `CLAUDE.md`, and are not up for revision as part o
 ## 6. Results
 
 Append-only, newest first. Measured numbers, and what each changed.
+
+### 2026-12-02 — Phase 5's flat excess is a Q-blind, per-molecule error component
+
+A reinterpretation of numbers already in the reference plan's phase 5, with one new fit. `pe-overlap` labels an
+error only where the mates disagree, so an error both mates carry cancels; `reference` sees it. On short inserts
+the overlap's rate plus a flat ~0.02 percentage points reproduces the reference rate at every Q but one:
+
+| reported Q | overlap + 0.02 pp | reference | share carried by both mates |
+|---|---|---|---|
+| 14 | 5.04 / 5.71 % | 4.99 / 5.64 % | ~0 % |
+| 27 | 0.194 / 0.253 % | 0.202 / 0.256 % | 9-14 % |
+| 32 | 0.073 / 0.063 % | 0.069 / 0.069 % | 23-38 % |
+| 36 | 0.029 / 0.028 % | 0.025 / 0.031 % | **65-74 %** |
+
+Q21 is the exception phase 5 already explained (the overlap covers late cycles, cleaner within that bin). About
+0.005 pp recurs at a site and is reference error or minor variants, so the prep part is somewhat under 2e-4.
+
+What it changed: **at the top of the Q range, most errors are ones Q cannot see.** Q's discrimination is
+discrimination of sequencing error, and it runs out where a per-library floor takes over. Recorded as question 10,
+and as a two-component model in `pfam_snv_calling.md` §12, where it matters most -- a caller that counts reads
+rather than molecules turns one damaged molecule into a confident variant. One library, one prep, so not yet a
+general result.
 
 ### 2026-12-02 — `pfam` mode: the P2b redesign measured, and three of four candidate fixes closed
 
