@@ -582,6 +582,56 @@ seeing these libraries, so each is development and none may judge anything here;
 
 The honest test of `gap` and `raked` is libraries that did not choose them. Until then the mix's defect is diagnosed and the no-go stands.
 
+**Measured (2026-12-02), on the tables the no-go run left**, by `--compare` over all four mixes and all three shapes. `A>G` / `T>C` against truth, and
+whether the library passes:
+
+| library | `locus` | `gap` | `raked` | `overlap` |
+|---|---|---|---|---|
+| SRR11558947 | 1.03, 0.97 pass | 0.98, 0.92 pass | 1.03, 0.97 pass | 1.09, 1.14 pass |
+| SRR15702472 | 1.16, 1.26 pass | 0.83, 0.91 pass | 1.16, 1.26 pass | 0.24, 0.09 fail |
+| SRR16925273 | 1.19, 1.36 fail | 0.96, 1.09 **pass** | 1.19, 1.36 fail | 0.26, 0.10 fail |
+| SRR23926931 | 1.32, 1.76 fail | 0.69, 0.91 fail | 1.32, 1.76 fail | 0.24, 0.09 fail |
+| SRR32316197 | 1.37, 1.41 fail | 0.91, 0.93 **pass** | 1.38, 1.41 fail | 0.65, 0.74 fail |
+| SRR33710516 | 1.11, 1.01 pass | 0.95, 0.87 pass | 1.11, 1.01 pass | 0.64, 0.66 fail |
+| SRR33795049 | 1.10, 1.12 fail | 1.03, 1.05 fail | 1.11, 1.12 fail | 0.93, 0.88 fail |
+| **passing** | **3** | **5** | **3** | **1** |
+
+- **`gap` reaches five of seven, and that may not be read as a go.** The rule's bar is five, and `gap` is not the design the rule names (`--shape stops`
+  with `--locus`): it was chosen after seeing these libraries' results, so clearing their bar is what overfitting looks like and not evidence. The
+  no-go stands. What the number does say is that the diagnosis was right about the mechanism: the two libraries still failing fail for the two reasons
+  already named, SRR23926931 on `gap`'s own over-correction (`A>G` 0.69, 31 % low) and SRR33795049 on its Q tail, its transitions landing at 1.03 and
+  1.05 once the gap is out. Validation needs libraries that did not choose the correction, with the correction written down first.
+- **`raked` changes nothing, which is itself the result.** Every library's ratios move in the third decimal at most (SRR32316197's `A>G` 1.37 to 1.38;
+  the rest unmoved) and no verdict changes. So the site selection does **not** act through Q, read position or mate -- the only margins P2's cells
+  resolve -- and poststratifying on them cannot touch it. It acts through something the cells do not hold: sequence context, coverage, or locus identity.
+  That makes `gap`, which measures the bias rather than modelling it, the only treatment of this defect that can work on the cells as they are, and it
+  closes off the line of attack that looked most principled going in.
+- **`overlap` fails as predicted**, and loses two libraries `locus` already had right.
+
+**The shapes, measured, and `stops` wins everywhere.** Worst cell over the Q, position and mate checks:
+
+| library | `stops` | `relative` | `additive` | `relative` by Q group (`q:0+` to `q:36+`) |
+|---|---|---|---|---|
+| SRR11558947 | **0.07** | 0.78 | 4.58 | 0.98, 0.84, 0.87, 1.78 |
+| SRR15702472 | **0.28** | 2.64 | 2.67 | 0.78, 0.88, 1.93, 3.64 |
+| SRR16925273 | **0.21** | 1.56 | 3.07 | 0.83, 0.66, 1.00, 2.56 |
+| SRR23926931 | **0.79** | 0.98 | 0.98 | 0.02, -, 1.04, - |
+| SRR32316197 | **0.17** | 1.64 | 2.04 | 0.84, 0.83, -, 2.64 |
+| SRR33710516 | **0.06** | 2.00 | 0.41 | 0.55, 0.47, -, 3.00 |
+| SRR33795049 | **0.43** | 1.48 | 15.10 | 1.10, 0.89, 1.03, 2.48 |
+
+- **Both contrasts break in the top Q group, 2.5 to 3.6 times high**, which is the one place the design offered them for. A locus mismatch at `q:36+` is
+  mostly not an error: the true rate there is ~1e-4 while strain variation does not thin out with Q, so the contrast reads biology as error exactly
+  where errors are rarest. It is the same contaminant as the op mix's transitions, in the same direction, and it is worst where the stop fit's own
+  residual already was.
+- **The claim it was offered on is withdrawn.** The prototype said `relative` is "better in the small high-Q cells"; it is where it is worst, by a
+  factor of 3. Corrected there too.
+- **Read `worst`, not `passed`, for a shape.** A cell that far out is `untested` for want of power, so a bad shape can pass: SRR15702472 passes under
+  `relative` with its top Q group at 3.64.
+- **So nothing in the design fixes the Q tail**, and the stop fit's own curve, 0.06-0.79 worst cell, is the best there is. With the multi-error-codon
+  cause withdrawn analytically, the contrast measured and worse, and no other anchor usable, the tail is an open defect with no candidate fix in hand
+  -- which is a cleaner place to stand than the three candidates it had this morning, all of which are now closed.
+
 ### P3: real libraries (HPC)
 - The three biome runs long enough (freshwater 145 bp, human gut 112, marine 151), the two 250 bp runs (DRR160704 soil, DRR092732 deep sea), and
   ERR10889147, each 5 M pairs by stride (`observations.subset`; file order is biased). Soil ERR5866877 (75 bp) and bird gut ERR6785304

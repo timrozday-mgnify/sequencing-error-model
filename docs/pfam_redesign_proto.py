@@ -6,21 +6,39 @@ P2's diagnosis kept three of the four pieces, each for one job, and dropped the 
 - **shape** over Q group, read-position quarter and mate: `stops` (the default) keeps the stop fit's own curve; or the
   within-locus contrast, `mismatch with the locus'
   majority = b(locus) + e(cell)`, on the ten ops stops identify. `additive` (the contrast's own form): the level plus
-  e(cell), centred over the cells' bases; `relative` (the default, better in the small high-Q cells): (mean + e) /
-  mean times the level. Both carry the shape of the locus bases, which are cleaner than the rest by different amounts
-  in different Q groups (P2's diagnosis), so neither is the library's shape exactly;
+  e(cell), centred over the cells' bases; `relative`: (mean + e) / mean times the level. Both carry the shape of the
+  locus bases, which are cleaner than the rest by different amounts in different Q groups (P2's diagnosis), so
+  neither is the library's shape exactly. **Measured on P2b (2026-12-02), and `stops` wins in all seven libraries**:
+  worst cell 0.06-0.79, against 0.78-2.64 for `relative` and 0.41-15.1 for `additive`. Both contrasts blow up in the
+  top Q group exactly, 2.5 to 3.6 times high, because a locus mismatch there is mostly biology and not error -- the
+  true rate is ~1e-4 while strain variation does not thin out with Q -- so the contrast reads biology as error where
+  errors are rarest. An earlier note here, that `relative` is "better in the small high-Q cells", was wrong and is
+  withdrawn; it is where it is worst. A shape's `passed` is not the column to read either, since a cell that far out
+  is `untested` for want of power: SRR15702472 passes under `relative` with its top Q group at 3.64;
 - **op mix**: each substitution's locus label rate (a base against the unanimous base of two or more other reads),
   scaled so the ten ops sum to the level. It is the only source of A>G / T>C here. With `--locus`, each op's labels
   are scaled by the share that P2's locus mixture calls errors (`error_share`), which takes out strains' transitions;
   not where omega >= `MAX_OMEGA`, where the mixture cannot split biology from error.
 
 `--mix` treats the op mix's measured defect, that locus sites are not a representative sample of the library's sites
-(P2b's diagnosis, plan section 7). `locus` is the mix as P2b ran it. `gap` divides the two transitions stops cannot
-identify by the disagreement measured on the two it can (`gap`); `raked` reweights the labelled rows to P2's whole
-exposure before the mix is taken (`rake`), which treats the cause rather than the symptom; `overlap` takes the two
-from the mate-overlap anchor instead, and is kept because it was tried, not because it works -- on P2b's libraries it
-is 10 times low on exactly the four the gap afflicts. None is validated: all three were chosen after seeing P2b's
-libraries, so they are development until fresh libraries judge them, which is why the default stays `locus`.
+(P2b's diagnosis, plan section 7). `locus` is the mix as P2b ran it. All three treatments are now measured:
+
+- `gap` divides the two transitions stops cannot identify by the disagreement measured on the two it can (`gap`).
+  It is the one that works: five of P2b's seven libraries pass under it against three under `locus`, and of the two
+  that still fail, one is its own over-correction (SRR23926931 `A>G` 0.69) and the other never had a mix problem
+  (SRR33795049 at 1.03 and 1.05, failing on its Q tail instead). **This is exactly the five-of-seven bar, and it may
+  not be read as one** -- it was chosen after seeing these libraries, so reaching the bar on them is what overfitting
+  looks like, not evidence. Only libraries that did not choose it can judge it;
+- `raked` reweights the labelled rows to P2's whole exposure before the mix is taken (`rake`). **Measured, and it
+  changes nothing**: the ratios move in the third decimal (SRR32316197 `A>G` 1.37 -> 1.38, every other library
+  unmoved), and no library's verdict changes. So the site selection does not act through Q, read position or mate,
+  which are the only margins P2's cells resolve -- it acts through something they do not hold, sequence context or
+  coverage or the locus itself. Poststratifying on what is there cannot fix it, and the code is kept for the day the
+  cells carry more, not because it helps;
+- `overlap` takes the two from the mate-overlap anchor instead. **Measured, and it fails**: 10 times low on exactly
+  the four libraries the gap afflicts, and it loses the two libraries `locus` already got right.
+
+The default stays `locus`, which is P2b as it ran, because the one treatment that works is not validated.
 
 Nothing here reads the truth: the shape and the op mix come from the reads alone (`pfam_p2_cells` tables, built from
 reads and hits), the level from the stop fit. The truth enters only to judge, against P2's score cells (masked

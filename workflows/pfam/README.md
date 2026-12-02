@@ -139,7 +139,10 @@ of both on the one table load, so comparing them is a rerun of REDESIGN and not 
 - the Q curve's high-Q tail, where most bases but few errors are. `--shape`: `stops` (the default), `relative` or `additive`. `efficiency` and the
   verdict's `tilt` column read the curve's error off the anchor alone, with no genome, so they work on P3's libraries too.
 
-None of the treatments is validated -- all were chosen on P2b's own libraries -- so change a default only against libraries that did not choose it.
+All of them are now measured (§7, 2026-12-02) and the defaults do not change: `gap` is the only mix that works, reaching five of seven against three,
+but it was chosen on these libraries so clearing their bar is not evidence; `raked` moves nothing, so the site selection does not act through Q,
+position or mate; `overlap` fails. For the shape, `stops` wins in all seven, both contrasts breaking 2.5 to 3.6 times high in the top Q group, which is
+the one place they were offered for. Read a shape's `worst`, not its `passed`: a cell that far out is `untested` for want of power.
 
 1. The K-12 genome (the isolate's truth), once:
 
