@@ -176,3 +176,44 @@ def test_raking_changes_the_mix_only_through_the_weights_it_puts_on_the_labelled
 def test_shown_keeps_a_number_and_drops_a_nan_so_the_output_stays_json() -> None:
     assert redesign.shown(1.5) == 1.5
     assert redesign.shown(float("nan")) is None
+
+
+def test_efficiency_is_flat_when_the_anchor_and_the_model_agree_across_q() -> None:
+    # Detecting an error as a stop is a question about its codon, not its Q, so a right Q curve makes this flat.
+    score = score_report(400)
+    for name in redesign.schemes_names():
+        if name.startswith("q:"):
+            score["cells"][name]["stops"] = score["cells"][name]["predicted"]["stops"] * 3
+    e = redesign.efficiency(score)
+    assert e and all(v == pytest.approx(1.0) for v in e.values())
+
+
+def test_efficiency_tilts_when_the_anchor_sees_more_stops_per_error_at_high_q() -> None:
+    score = score_report(400)
+    for name in redesign.schemes_names():
+        if name.startswith("q:"):
+            score["cells"][name]["stops"] = score["cells"][name]["predicted"]["stops"]
+    score["cells"]["q:36+"]["stops"] *= 2
+    e = redesign.efficiency(score)
+    assert e["q:36+"] > 1.3 and e["q:0+"] < 1.0
+    assert max(e.values()) / min(e.values()) > 1.5
+
+
+def test_efficiency_is_empty_rather_than_a_division_when_the_anchor_has_no_stops() -> None:
+    score = score_report(400)
+    for name in redesign.schemes_names():
+        score["cells"][name]["stops"] = 0.0
+    assert redesign.efficiency(score) == {}
+
+
+@pytest.mark.parametrize("shape", redesign.SHAPES)
+def test_every_shape_runs_and_predicts_a_finite_count_for_each_q_group(shape: str) -> None:
+    score, t = score_report(400), table()
+    out = redesign.predict(score, t, shape, None, "locus")
+    for name in redesign.schemes_names():
+        if name in score["cells"]:
+            assert np.isfinite(out[name]) and out[name] >= 0
+    # shape moves the Q, position and mate cells; it must leave the op mix alone
+    plain = redesign.predict(score, t, "stops", None, "locus")
+    for op in (*pfam_truth.TEN, *UNIDENTIFIED_BY_STOPS):
+        assert out[f"op:{op}"] == pytest.approx(plain[f"op:{op}"])

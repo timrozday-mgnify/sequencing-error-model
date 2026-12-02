@@ -234,8 +234,8 @@ process REDESIGN {
     // link onto SCORE's own copy, which has no `cells` for the next run to read (as READS guards against above).
     // `verdict` names a library by everything before the first dot, so the suffix costs nothing there.
     """
-    python pfam_redesign_proto.py $score $table --locus $locus --mix ${params.mix} --compare \\
-        --output ${run}.redesign.json
+    python pfam_redesign_proto.py $score $table --locus $locus --mix ${params.mix} --shape ${params.shape} \\
+        --compare --output ${run}.redesign.json
     """
 }
 
@@ -327,9 +327,18 @@ workflow {
     VERDICT(SCORE.out.collect(), LOCUS.out.collect())
 
     if (params.p2b) {
-        def scripts = ['pfam_contrast_proto.py', 'pfam_p2_cells.py', 'pfam_redesign_proto.py', 'pfam_overlap_diag.py']
-            .collect { name -> file("${projectDir}/../../docs/${name}", checkIfExists: true) }
-        def tables = CELLS(undosed.map { run, _d, r1, r2, p -> [run, r1, r2, p] }, prep, scripts)
+        // each step is staged only what it imports, so editing one prototype does not invalidate the others' cache:
+        // CELLS builds the big table and must survive a change to the redesign, which is the one being iterated on.
+        def docs = "${projectDir}/../../docs"
+        def for_cells = ['pfam_contrast_proto.py']
+            .collect { name -> file("${docs}/${name}", checkIfExists: true) }
+        def scripts = ['pfam_redesign_proto.py', 'pfam_contrast_proto.py', 'pfam_p2_cells.py']
+            .collect { name -> file("${docs}/${name}", checkIfExists: true) }
+        // --tables reuses tables a previous run already built, which is the whole cost of P2b's tail. The staging
+        // split above protects them from here on, but it cannot protect the ones built before it existed.
+        def tables = params.tables
+            ? Channel.fromPath("${params.tables}/*.cells.npz", checkIfExists: true).map { f -> [f.simpleName, f] }
+            : CELLS(undosed.map { run, _d, r1, r2, p -> [run, r1, r2, p] }, prep, for_cells)
         def scores = SCORE.out.map { f -> [f.name - '.json', f] }
         def loci = LOCUS.out.filter { f -> f.name.endsWith('.0.json') }.map { f -> [f.name - '.0.json', f] }
         VERDICT_P2B(REDESIGN(scores.join(tables).join(loci), scripts).collect(), scripts)
