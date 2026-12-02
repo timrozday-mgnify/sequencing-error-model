@@ -474,6 +474,58 @@ zcat <r1>.fastq.gz | awk 'NR%4==2' | awk '{n++} /GGGGGGGGGGGGGGGGGGGG/ {g++} END
 **Go** if five of the seven pass, **no-go** once three have failed. Reported, not judged: the both-anchor and stops-alone fits on the same libraries, and
 the locus and contrast scoring of `diagnose.sh`.
 
+**Result (2026-12-02): no-go.** Three of seven pass, four failed, five were needed. The screen admitted SRR16925273 at 0.013 % stopless, the cleanest of
+the seven, and all seven searches ran at the measured block rate, so the run itself is sound. The rule stood as written.
+
+| library | passed | ten-op total | A>G | T>C | 4 transitions | 8 transversions | Ti/Tv | truth Ti/Tv |
+|---|---|---|---|---|---|---|---|---|
+| SRR11558947 | yes | 1.00 | 1.03 | 0.97 | 1.01 | 1.00 | 1.02 | 0.341 |
+| SRR33710516 | yes | 0.97 | 1.11 | 1.01 | 0.99 | 0.98 | 1.01 | 0.607 |
+| SRR15702472 | yes | 0.94 | 1.16 | 1.26 | 1.22 | 0.93 | 1.31 | 0.085 |
+| SRR16925273 | no | 0.91 | 1.19 | 1.36 | 1.23 | 0.90 | 1.37 | 0.071 |
+| SRR32316197 | no | 1.05 | 1.37 | 1.41 | 1.36 | 1.04 | 1.31 | 0.061 |
+| SRR23926931 | no | 1.04 | 1.32 | 1.76 | 1.60 | 1.02 | 1.56 | 0.058 |
+| SRR33795049 | no | 1.13 | 1.10 | 1.12 | 1.14 | 1.13 | 1.01 | 0.319 |
+
+**Two failures, not one.**
+
+- **The op mix is measured on sites that are not a sample of the library (four libraries).** All *four* transitions are over-predicted together while the
+  transversions sit at 0.90-1.04; `C>T` reaches 2.20 and `G>A` 1.54 in SRR23926931 but both are `untested` for want of labels, so `A>G` and `T>C` are
+  not specially broken, they are the only transitions with the power to show it. What makes them the ones that fail is structural: `level / ten_label`
+  pins the ten ops' *total* to the independently fitted stop level, which absorbs the aggregate error, and the two transitions ride the same scale
+  factor with nothing pinning them.
+- **The Q shape (SRR33795049).** Its mix is right (Ti/Tv 1.01) and its whole error is a rise in Q: 1.09, 1.21, 1.29, 1.43 at `q:0+`, `q:20+`, `q:30+`,
+  `q:36+`. The sign flips between libraries (SRR15702472 and SRR16925273 *fall* to 0.72 and 0.79 at `q:36+`), so it is the known approximation of the
+  design above -- the locus bases are cleaner than the rest by different amounts in different Q groups -- and not a bias. It fails only here because
+  this is the deepest library, where the error bars are tightest. Left for after the mix; a correction factor is the wrong shape of fix for it.
+
+**What the mix's bias is not.** On its own sites the locus label's Ti/Tv matches genome truth to within 1-4 % in six of seven libraries, and the one
+18 % outlier is SRR11558947, which passes. A stricter consensus does not move it (`others` 4, `flank` 18: unchanged). So the label is not biased and
+biology leaking into it is not the cause -- the 0.1-13 % transition-biased contamination the mixture leaves behind is real but an order too small, and
+removing it perfectly would move nothing.
+
+**What it is.** Genome truth's Ti/Tv *on locus sites* over the same quantity *on all scored sites* tracks the prediction bias library by library: 1.01,
+0.99, 1.00 for the three with no bias; 1.22, 1.25, 1.30, 1.17 for the four with it. The sites where a consensus forms -- two or more covering reads
+agreeing, inside a Pfam hit with a flank -- are the well-covered conserved subset, and transversions thin out there faster than transitions do, so the
+subset's transition share is the wrong one to extrapolate. It bites hardest where transitions are a small share of errors to begin with: the four
+afflicted libraries have truth Ti/Tv 0.058-0.085, the three clean ones 0.32-0.61.
+
+**Treatments** (`pfam_redesign_proto.py --mix`, `--compare` scores all four on one table load; `params.mix` in the workflow). Each was chosen after
+seeing these libraries, so each is development and none may judge anything here; the default stays `locus`, which is P2b as run.
+
+- `gap` divides the two unpinned ops by the disagreement measured on the two transitions stops *can* identify (`C>T`, `G>A`). It reads no truth, so it
+  carries to P3's real libraries. On these seven the worst deviation of the pair goes 76 % -> 31 %, and the one residual is an over-correction
+  (SRR23926931 `A>G` 1.32 -> 0.69); `T>C` lands in 0.87-1.09 for all seven. Gaps measured: 1.06, 1.39, 1.25, 1.92, 1.51, 1.16, 1.07.
+- `raked` reweights the labelled rows to P2's whole exposure over Q, read position and mate before the mix is taken, treating the cause rather than the
+  symptom. The cells give marginals only, so it rakes over the three of them rather than a joint it cannot see, and whatever context they do not resolve
+  is left. **Not yet measured**: it needs the `pfam_p2_cells` tables, which are not in the results brought back.
+- `overlap` takes the two ops from the mate-overlap anchor, which is the only anchor that identifies them directly. **Measured and it fails**: the
+  anchor's own level is 1.4-2.2 times low, and once that is divided out it is still 10 times low on exactly the four libraries that need it (`A>G` /
+  `T>C` of 0.24 / 0.09, 0.26 / 0.10, 0.24 / 0.09, 0.65 / 0.74 against 1.09 / 1.14 on SRR11558947). Kept as an option because it was tried, not because
+  it works. Combining it with the locus mix cannot help while its bias runs the opposite way and an order larger.
+
+The honest test of `gap` and `raked` is libraries that did not choose them. Until then the mix's defect is diagnosed and the no-go stands.
+
 ### P3: real libraries (HPC)
 - The three biome runs long enough (freshwater 145 bp, human gut 112, marine 151), the two 250 bp runs (DRR160704 soil, DRR092732 deep sea), and
   ERR10889147, each 5 M pairs by stride (`observations.subset`; file order is biased). Soil ERR5866877 (75 bp) and bird gut ERR6785304

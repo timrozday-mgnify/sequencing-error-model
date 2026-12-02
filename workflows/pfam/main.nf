@@ -234,7 +234,8 @@ process REDESIGN {
     // link onto SCORE's own copy, which has no `cells` for the next run to read (as READS guards against above).
     // `verdict` names a library by everything before the first dot, so the suffix costs nothing there.
     """
-    python pfam_redesign_proto.py $score $table --locus $locus --output ${run}.redesign.json
+    python pfam_redesign_proto.py $score $table --locus $locus --mix ${params.mix} --compare \\
+        --output ${run}.redesign.json
     """
 }
 

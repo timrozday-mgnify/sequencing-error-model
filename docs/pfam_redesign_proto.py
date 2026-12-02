@@ -14,6 +14,14 @@ P2's diagnosis kept three of the four pieces, each for one job, and dropped the 
   are scaled by the share that P2's locus mixture calls errors (`error_share`), which takes out strains' transitions;
   not where omega >= `MAX_OMEGA`, where the mixture cannot split biology from error.
 
+`--mix` treats the op mix's measured defect, that locus sites are not a representative sample of the library's sites
+(P2b's diagnosis, plan section 7). `locus` is the mix as P2b ran it. `gap` divides the two transitions stops cannot
+identify by the disagreement measured on the two it can (`gap`); `raked` reweights the labelled rows to P2's whole
+exposure before the mix is taken (`rake`), which treats the cause rather than the symptom; `overlap` takes the two
+from the mate-overlap anchor instead, and is kept because it was tried, not because it works -- on P2b's libraries it
+is 10 times low on exactly the four the gap afflicts. None is validated: all three were chosen after seeing P2b's
+libraries, so they are development until fresh libraries judge them, which is why the default stays `locus`.
+
 Nothing here reads the truth: the shape and the op mix come from the reads alone (`pfam_p2_cells` tables, built from
 reads and hits), the level from the stop fit. The truth enters only to judge, against P2's score cells (masked
 variant sites, MAPQ >= 20) under P2's rule (`pfam_truth.checks`): ten-op total within 15 %, no cell outside 25 % + 2 sd.
@@ -64,6 +72,52 @@ def error_share(locus: dict[str, Any], flank: int = 12, others: int = 2) -> dict
     return out
 
 
+MIX = ("locus", "gap", "raked", "overlap")
+SEEN_BY_STOPS = ("C>T", "G>A")  # the two transitions stops identify, which stand in for the two they cannot
+
+
+def gap(score: dict[str, Any], predicted: dict[str, float]) -> float | None:
+    """How far the locus mix's transition share sits above the stop anchor's, where both can see one.
+
+    The locus sites the mix is measured on are the well-covered conserved subset, whose error spectrum is not the
+    library's: transversions thin out there faster than transitions, so the mix over-states transitions, and most of
+    all where transitions are a small share of errors to begin with. Stops identify two of the four transitions, so
+    their locus-vs-stops disagreement measures that gap for the two stops cannot identify. No truth is read, so this
+    carries to P3's real libraries. None where either anchor has nothing here.
+    """
+    c = score["cells"]
+    ten = [f"op:{op}" for op in pfam_truth.TEN if f"op:{op}" in c]
+    seen = [f"op:{op}" for op in SEEN_BY_STOPS if f"op:{op}" in c]
+    mix, anchor = sum(predicted[k] for k in ten), sum(c[k]["predicted"]["stops"] for k in ten)
+    if not (mix and anchor and seen):
+        return None
+    theirs = sum(c[k]["predicted"]["stops"] for k in seen) / anchor
+    return (sum(predicted[k] for k in seen) / mix) / theirs if theirs else None
+
+
+def rake(t: dict[str, np.ndarray], c: dict[str, Any], rounds: int = 4) -> np.ndarray:
+    """A weight per row of `t` putting the locus rows' Q, read-position and mate composition on P2's whole exposure.
+
+    The mix's bias is a sampling one: it is measured where a locus consensus forms and applied everywhere. P2's cells
+    give the target composition as marginals only, so this rakes over the three of them (iterative proportional
+    fitting) rather than reweighting a joint it cannot see. It corrects the share of the gap that Q, position and mate
+    carry; whatever is left is context the cells do not resolve.
+    """
+    margins = [  # once, not once a round: P2's tables run to tens of millions of rows
+        (z, np.array([c[x]["exposure"] if x in c else 0.0 for x in names]), len(names))
+        for z, names in schemes(t).values()
+    ]
+    w = np.ones(len(t["q"]))
+    for _ in range(rounds):
+        for z, target, n in margins:
+            have = np.bincount(z, weights=w, minlength=n)[:n]
+            if not (target.sum() and have.sum()):
+                continue
+            f = np.divide(target / target.sum(), have / have.sum(), out=np.ones(n), where=have > 0)
+            w *= f[z]
+    return w
+
+
 COLUMNS = {"locus": np.int64, "base": np.int8, "q": np.uint8, "cycle": np.int16, "length": np.int16, "mate": np.int8}
 
 
@@ -103,7 +157,11 @@ def schemes(t: dict[str, np.ndarray]) -> dict[str, tuple[np.ndarray, list[str]]]
 
 
 def predict(
-    score: dict[str, Any], t: dict[str, np.ndarray], shape: str = "stops", share: dict[str, float] | None = None
+    score: dict[str, Any],
+    t: dict[str, np.ndarray],
+    shape: str = "stops",
+    share: dict[str, float] | None = None,
+    mix: str = "locus",
 ) -> dict[str, float]:
     """Predicted errors per cell of `score` (P2's cells), from the stop fit's level and the reads."""
     c = score["cells"]
@@ -137,9 +195,11 @@ def predict(
     # op mix: label rates per substitution, scaled so the ten ops sum to the level
     lab, cons = cells.labels(t, counts)
     src, got = cons[lab], t["base"][lab]
-    pairs = np.bincount(src.astype(np.int64) * 4 + got, minlength=16).reshape(4, 4).astype(float)
-    labels = pairs.copy()  # counted labels: the counting error of the op mix
-    per_source = np.bincount(src, minlength=4).astype(float)
+    key16 = src.astype(np.int64) * 4 + got
+    labels = np.bincount(key16, minlength=16).reshape(4, 4).astype(float)  # counted, for the mix's counting error
+    w = rake(t, c)[lab] if mix == "raked" else None  # the labelled rows on P2's whole exposure
+    pairs = np.bincount(key16, weights=w, minlength=16).reshape(4, 4).astype(float)
+    per_source = np.bincount(src, weights=w, minlength=4).astype(float)
     if share is not None:  # biology out of the labels, op by op
         pairs *= np.array([[share.get(f"{a}>{b}", 1.0) if a != b else 1.0 for b in BASES] for a in BASES])
     rate = pairs / np.maximum(per_source, 1)[:, None]  # per base of the source
@@ -150,8 +210,28 @@ def predict(
                 key = f"op:{BASES[a]}>{BASES[b]}"
                 out[key] = float(rate[a, b]) * level / ten_label * c[key]["exposure"]
                 out[f"labels:{BASES[a]}>{BASES[b]}"] = float(labels[a, b])
+    # the gap is reported whatever the mix: it costs nothing and reads no truth, so it is a diagnostic in its own right
+    measured = gap(score, out)
+    out["gap"] = measured if measured is not None else float("nan")
+    if mix == "gap" and measured:
+        for op in pfam_truth.UNIDENTIFIED_BY_STOPS:  # the two ops the ten-op scaling does not pin
+            if f"op:{op}" in c:
+                out[f"op:{op}"] /= measured
+    elif mix == "overlap":  # the anchor's mix only: its own level is 1.4 to 2.2 times low on P2b's libraries
+        ten = [f"op:{op}" for op in pfam_truth.TEN if f"op:{op}" in c]
+        theirs = sum(c[k]["predicted"]["overlap"] for k in ten)
+        for op in pfam_truth.UNIDENTIFIED_BY_STOPS:
+            if f"op:{op}" in c and theirs:
+                out[f"op:{op}"] = (
+                    c[f"op:{op}"]["predicted"]["overlap"] * sum(c[k]["predicted"]["stops"] for k in ten) / theirs
+                )
     out["level"] = level
     return out
+
+
+def shown(x: float) -> float | None:
+    """NaN out of anything written as JSON: `NaN` is not JSON and a reader of it is a trap (as the screen's gate is)."""
+    return x if x == x else None
 
 
 def judge(score: dict[str, Any], predicted: dict[str, float]) -> dict[str, Any]:
@@ -203,8 +283,9 @@ def verdict(paths: list[Path], needed: int = 5, out: Path | None = None) -> dict
         "",
         f"{n} of {len(runs)} libraries pass ({failed} failed); {needed} are needed.",
         "",
-        "| library | passed | ten-op total | A>G | T>C | outside | both-anchor fit passed | stops alone passed |",
-        "|---|---|---|---|---|---|---|---|",
+        "| library | passed | mix | gap | ten-op total | A>G | T>C | outside | both-anchor fit passed |"
+        " stops alone passed |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for name, r in sorted(runs.items()):
         by = {c["check"]: c for c in r["redesign"]["checks"]}
@@ -213,9 +294,11 @@ def verdict(paths: list[Path], needed: int = 5, out: Path | None = None) -> dict
             return f"{by[k]['ratio']:.2f} ± {by[k]['sd']:.2f}" if k in by else "-"
 
         outside = ", ".join(c["check"] for c in r["redesign"]["checks"] if c["result"] == "outside") or "-"
+        measured = r.get("gap")
+        shown = f"{measured:.2f}" if isinstance(measured, float) and measured == measured else "-"
         lines.append(
-            f"| {name} | {r['redesign']['passed']} | {cell('total')} | {cell('op:A>G')} | {cell('op:T>C')} | {outside} "
-            f"| {r['both']['passed']} | {r['stops']['passed']} |"
+            f"| {name} | {r['redesign']['passed']} | {r.get('mix', 'locus')} | {shown} | {cell('total')} "
+            f"| {cell('op:A>G')} | {cell('op:T>C')} | {outside} | {r['both']['passed']} | {r['stops']['passed']} |"
         )
     if out:
         out.with_suffix(".json").write_text(json.dumps(result, indent=1, default=float))
@@ -237,6 +320,8 @@ def main() -> None:
     p.add_argument("score", type=Path, help="P2's score/<run>.json")
     p.add_argument("table", type=Path, help="the run's pfam_p2_cells table, .npz")
     p.add_argument("--shape", choices=("stops", "relative", "additive"), default="stops")
+    p.add_argument("--mix", choices=MIX, default="locus", help="treat the op mix's site-selection gap (see above)")
+    p.add_argument("--compare", action="store_true", help="also report every other --mix, on the one table load")
     p.add_argument("--max-rows", type=int, default=50_000_000, help="every k-th locus beyond this many rows")
     p.add_argument("--locus", type=Path, help="P2's locus/<run>.0.json: take biology out of the op mix by its mixture")
     p.add_argument("--output", type=Path)
@@ -244,18 +329,30 @@ def main() -> None:
     score = json.loads(a.score.read_text())
     table, every = load(a.table, a.max_rows)
     share = error_share(json.loads(a.locus.read_text())) if a.locus else None
-    predicted = predict(score, table, a.shape, share)
+    predicted = predict(score, table, a.shape, share, a.mix)
+    # every mix on the one table load, which is what costs here: the comparison is a run, not four runs
+    others = {name: predict(score, table, a.shape, share, name) for name in MIX if a.compare and name != a.mix}
     del table
     out = {
         "predicted": predicted,
         "redesign": judge(score, predicted),
         "shape": a.shape,
+        "mix": a.mix,
+        "gap": shown(predicted["gap"]),
         "loci_every": every,
         "error_share": share,
     }
     for spec in ("both", "stops"):
         found = pfam_truth.checks(score, spec)
         out[spec] = {"passed": pfam_truth.passed(found), "checks": found}
+    for name, other in ({a.mix: predicted} | others).items() if a.compare else {}.items():
+        judged = judge(score, other)
+        seen = {c["check"]: c for c in judged["checks"]}
+        out.setdefault("mixes", {})[name] = {
+            "passed": judged["passed"],
+            "gap": shown(other["gap"]),
+            **{op: seen[f"op:{op}"]["ratio"] for op in pfam_truth.UNIDENTIFIED_BY_STOPS if f"op:{op}" in seen},
+        }
     by = {s: {c["check"]: c for c in out[s]["checks"]} for s in ("both", "stops", "redesign")}
     print(f"passed: both {out['both']['passed']}, stops {out['stops']['passed']}, redesign {out['redesign']['passed']}")
     print(f"{'check':>11} {'both':>14} {'stops':>14} {'redesign':>14}")

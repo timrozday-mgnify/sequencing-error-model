@@ -131,6 +131,11 @@ rsync -av --exclude keep/ $HPC:$RUNS/p2/results/ results-pfam-p2/
 their data. `--p2b` adds three steps, CELLS (a per-base locus table from the reads and hits), REDESIGN (the stop fit's level and shape with the locus
 mixture's op mix, checked against the genomes) and VERDICT_P2B, and runs no standard additions. The scripts are `docs/` prototypes, staged into each task.
 
+P2b ran and was a no-go; §7 records the result and why. REDESIGN's op mix is measured on the sites where a locus consensus forms and applied to all of
+them, which over-states transitions, so `--mix` chooses a treatment: `locus` (the default, P2b as it ran), `gap`, `raked` or `overlap`. Every run also
+reports all four and the measured gap, on the one table load, so a rerun is not needed to compare them. None is validated -- all were chosen on P2b's
+own libraries -- so change the default only against libraries that did not choose it.
+
 1. The K-12 genome (the isolate's truth), once:
 
    ```bash

@@ -36,6 +36,11 @@ target-version = "py311"
 select = ["E", "F", "I", "UP", "B", "SIM"]
 ignore = ["E501"]
 
+[[tool.mypy.overrides]]
+# the plan's prototypes live in docs/ and are not a package; tests import them by path
+module = ["pfam_redesign_proto"]
+ignore_missing_imports = true
+
 [tool.mypy]
 # ponytail: matches CI/.python-version; numpy>=2.5 stubs use 3.12 syntax. ruff still targets py311.
 python_version = "3.12"
